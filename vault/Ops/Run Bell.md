@@ -1,0 +1,37 @@
+---
+tags: [ops, runbook]
+updated: 2026-12-02
+---
+
+# Run Bell
+
+Back to [[00 Home]] · Full guide in repo: `RUNNING.md`
+
+## Every boot
+
+1. **Hotspot on** (robot joins `BELLA 7347`): see [[Network and Hotspot]]
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File C:\code\bell\tools\hotspot.ps1
+   ```
+2. **Power the robot**, give it about 10 s.
+3. **Start Bell** (must use Start-Process; launching from a bash tool doesn't show the window):
+   ```powershell
+   Start-Process C:\code\bell\companion\target\release\bell.exe
+   ```
+   Options: `--host <ip>`, `--name Arpit`, `--no-overlay`, `--install` (start at login).
+4. **Check:** `Get-Content "$env:TEMP\deskpet-companion.log" -Tail 5` → `pet connected at ...`
+
+Bell then starts whisper (:8178), Kokoro (:8179) and, with `rvc:` voice selected, the RVC voice server (:8180, ~30–40 s warm-up), and pre-renders the Prime lines.
+
+## Health checks
+
+```powershell
+curl localhost:7777/api/ai/status     # model, voice engine (should say "rvc"), muted?
+curl localhost:8180/health            # voice server
+curl localhost:11434/api/ps           # Ollama loaded?
+nvidia-smi                            # GPU memory
+```
+
+## Stop
+
+`taskkill /F /IM bell.exe` (the RVC server keeps running; kill `python.exe … server.py` if needed).
