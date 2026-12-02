@@ -1,0 +1,14 @@
+{
+  "label": "Prime",
+  "description": "Arpit's trained voice as a giant noble robot leader",
+  "tts_engine": "kokoro",
+  "kokoro_voice": "am_onyx",
+  "kokoro_speed": 0.86,
+  "pitch_shift": 4,
+  "body_shift": -4.0,
+  "fx_preset": "prime",
+  "index_rate": 0.75,
+  "protect": 0.5,
+  "rms_mix_rate": 0.75,
+  "sentence_gap": 0.32
+}

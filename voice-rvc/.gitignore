@@ -1,0 +1,12 @@
+.venv/
+__pycache__/
+samples/
+server.log
+*.wav
+# model weights stay local
+models/**/*.pth
+models/**/*.index
+voices/**/*.pth
+voices/**/*.index
+models/**/*.onnx
+models/**/*.onnx.json

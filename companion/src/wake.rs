@@ -5,9 +5,12 @@
 //!   "Hey Bell" ... <command>    -> chime, then the next sentence is the command
 //!   "quiet" / "shut up" / ...   -> cuts Bell off and mutes its voice
 //!   "you can talk again" / ...  -> unmutes
-//! Audio never leaves the machine.
+//!   hold Alt+Space (anywhere)   -> push-to-talk, no wake word needed
+//!   tap Alt+Space               -> listens for your next sentence
+//! After Bell answers you have a few seconds to reply without the wake word, so
+//! it's a real back-and-forth. Audio never leaves the machine.
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{self, Sender};
 use std::time::{Duration, Instant};
 
@@ -17,12 +20,31 @@ use serde_json::{json, Value};
 use crate::server::{AppEvent, SharedRef};
 
 pub static ENABLED: AtomicBool = AtomicBool::new(true);
+/// True while the push-to-talk hotkey is held.
+static PTT: AtomicBool = AtomicBool::new(false);
+/// Unix ms until which the next sentence counts as a command (tap of the hotkey).
+static LISTEN_UNTIL: AtomicU64 = AtomicU64::new(0);
+/// Seconds after Bell stops talking during which a reply needs no wake word.
+const FOLLOW_UP_SECS: u64 = 8;
+
+fn now_ms() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
+}
+
+struct Seg {
+    audio: Vec<f32>,
+    /// Recorded while the hotkey was held: always a command.
+    ptt: bool,
+    /// Bell was talking at some point during it: likely its own echo.
+    overlap: bool,
+}
 
 const RATE: u32 = 16_000;
 
-const STOP: [&str; 14] = [
-    "quiet", "be quiet", "shut up", "stop talking", "don't speak", "dont speak", "do not speak", "silence", "mute",
-    "stop speaking", "enough", "shush", "shh", "zip it",
+// Not "silence" / "enough" / "shh": whisper "hears" those in background noise and Bell muted itself.
+const STOP: [&str; 12] = [
+    "quiet", "be quiet", "shut up", "stop talking", "don't speak", "dont speak", "do not speak", "mute",
+    "stop speaking", "shush", "zip it", "go quiet",
 ];
 const UNMUTE: [&str; 7] = ["you can talk", "talk again", "speak again", "unmute", "voice on", "you can speak", "talk to me"];
 
@@ -62,7 +84,12 @@ fn after_wake(t: &str) -> Option<String> {
     let words: Vec<&str> = t.split_whitespace().collect();
     let pos = words.iter().take(4).position(|w| matches!(*w, "bell" | "belle" | "bel" | "bells" | "bella"))?;
     // Only count it when it's at the start ("bell, ..." / "hey bell ...", not "ring the bell").
-    if pos > 0 && !words[..pos].iter().all(|w| matches!(*w, "hey" | "hi" | "ok" | "okay" | "yo" | "hello" | "a" | "oh")) {
+    // Whisper writes a fast "hey" as "he", "hay", "hailey", "a"...
+    if pos > 0
+        && !words[..pos].iter().all(|w| {
+            matches!(*w, "hey" | "hi" | "ok" | "okay" | "yo" | "hello" | "a" | "oh" | "he" | "hay" | "hailey" | "haley" | "eh" | "ay" | "hei")
+        })
+    {
         return None;
     }
     Some(words[pos + 1..].join(" "))
@@ -75,7 +102,8 @@ fn has_phrase(t: &str, list: &[&str]) -> bool {
 
 /// Starts the mic thread + the brain thread.
 pub fn start(shared: SharedRef, tx: Sender<AppEvent>) {
-    let (seg_tx, seg_rx) = mpsc::channel::<Vec<f32>>();
+    let (seg_tx, seg_rx) = mpsc::channel::<Seg>();
+    start_hotkey();
 
     // Mic -> utterances.
     std::thread::spawn(move || {
@@ -101,6 +129,8 @@ pub fn start(shared: SharedRef, tx: Sender<AppEvent>) {
         let mut quiet_frames = 0u32;
         let mut peak_rms = 0.0f32;
         let mut frames_seen = 0u64;
+        let mut overlap = false; // Bell spoke during the current segment
+        let mut ptt_seg: Option<Vec<f32>> = None; // recording while the hotkey is held
         let debug = std::env::var("BELL_WAKE_DEBUG").is_ok();
 
         let mut on_samples = move |mono: &mut dyn Iterator<Item = f32>| {
@@ -125,6 +155,21 @@ pub fn start(shared: SharedRef, tx: Sender<AppEvent>) {
                     ));
                     peak_rms = 0.0;
                 }
+                // Push-to-talk: record everything while held, send on release.
+                if PTT.load(Ordering::Relaxed) {
+                    let buf = ptt_seg.get_or_insert_with(|| {
+                        in_speech = false;
+                        seg.clear();
+                        pre.iter().copied().collect()
+                    });
+                    buf.extend_from_slice(&frame);
+                    frame.clear();
+                    continue;
+                } else if let Some(buf) = ptt_seg.take() {
+                    if buf.len() as f32 / RATE as f32 >= 0.5 {
+                        let _ = seg_tx.send(Seg { audio: buf, ptt: true, overlap: false });
+                    }
+                }
                 let enabled = ENABLED.load(Ordering::Relaxed);
                 if !in_speech {
                     floor = floor * 0.995 + rms.min(0.05) * 0.005;
@@ -133,10 +178,12 @@ pub fn start(shared: SharedRef, tx: Sender<AppEvent>) {
                 if enabled && loud && !in_speech {
                     in_speech = true;
                     quiet_frames = 0;
+                    overlap = crate::voice::is_speaking();
                     seg.clear();
                     seg.extend(pre.iter());
                 }
                 if in_speech {
+                    overlap |= crate::voice::is_speaking();
                     seg.extend_from_slice(&frame);
                     quiet_frames = if loud { 0 } else { quiet_frames + 1 };
                     let secs = seg.len() as f32 / RATE as f32;
@@ -146,7 +193,7 @@ pub fn start(shared: SharedRef, tx: Sender<AppEvent>) {
                             crate::log(&format!("wake[debug] segment {secs:.2}s"));
                         }
                         if (0.45..=12.5).contains(&secs) {
-                            let _ = seg_tx.send(std::mem::take(&mut seg));
+                            let _ = seg_tx.send(Seg { audio: std::mem::take(&mut seg), ptt: false, overlap });
                         }
                         seg.clear();
                     }
@@ -208,9 +255,10 @@ pub fn start(shared: SharedRef, tx: Sender<AppEvent>) {
         let mut awaiting: Option<Instant> = None; // heard "Hey Bell", waiting for the command
         let mut history: Vec<Value> = Vec::new();
         let mut last_turn = Instant::now();
+        let mut in_convo = false; // Bell just answered: a reply needs no wake word
         let debug = std::env::var("BELL_WAKE_DEBUG").is_ok();
-        for seg in seg_rx {
-            if !ENABLED.load(Ordering::Relaxed) {
+        for Seg { audio: seg, ptt, overlap } in seg_rx {
+            if !ENABLED.load(Ordering::Relaxed) && !ptt {
                 continue;
             }
             let raw = match crate::voice::transcribe(&wav16(&seg)) {
@@ -224,12 +272,15 @@ pub fn start(shared: SharedRef, tx: Sender<AppEvent>) {
             };
             let t = norm(&raw);
             if debug {
-                crate::log(&format!("wake[debug] {:.1}s heard: \"{raw}\"", seg.len() as f32 / RATE as f32));
+                crate::log(&format!(
+                    "wake[debug] {:.1}s ptt={ptt} overlap={overlap} heard: \"{raw}\"",
+                    seg.len() as f32 / RATE as f32
+                ));
             }
             if t.is_empty() {
                 continue;
             }
-            let echo = crate::voice::spoke_within(600);
+            let echo = !ptt && (overlap || crate::voice::spoke_within(600));
             let short = t.split_whitespace().count() <= 6;
 
             // Stop words work any time (even mid-sentence over Bell's own voice).
@@ -244,14 +295,25 @@ pub fn start(shared: SharedRef, tx: Sender<AppEvent>) {
                 continue; // that was probably Bell hearing itself
             }
 
-            let cmd = if let Some(rest) = after_wake(&t) {
+            let tapped = LISTEN_UNTIL.load(Ordering::Relaxed) > now_ms();
+            let follow_up = in_convo && crate::voice::spoke_within(FOLLOW_UP_SECS * 1000);
+            let cmd = if ptt || tapped {
+                after_wake(&t).unwrap_or_else(|| t.clone())
+            } else if let Some(rest) = after_wake(&t) {
                 rest
-            } else if awaiting.is_some_and(|a| a.elapsed() < Duration::from_secs(8)) {
+            } else if follow_up || awaiting.is_some_and(|a| a.elapsed() < Duration::from_secs(8)) {
                 t.clone()
             } else {
+                in_convo = in_convo && follow_up;
                 continue;
             };
             awaiting = None;
+            LISTEN_UNTIL.store(0, Ordering::Relaxed);
+            // Talking to Bell directly means you want to hear the answer.
+            if crate::voice::muted() && !has_phrase(&cmd, &STOP) {
+                crate::voice::set_muted(false);
+                crate::log("wake: unmuted (spoken to directly)");
+            }
 
             if has_phrase(&cmd, &UNMUTE) {
                 crate::voice::set_muted(false);
@@ -259,7 +321,7 @@ pub fn start(shared: SharedRef, tx: Sender<AppEvent>) {
                 crate::voice::speak("I'm back.");
                 continue;
             }
-            if cmd.split_whitespace().count() < 2 && !matches!(cmd.as_str(), "stop" | "pause" | "play" | "next") {
+            if !ptt && cmd.split_whitespace().count() < 2 && !matches!(cmd.as_str(), "stop" | "pause" | "play" | "next") {
                 // Just the wake word: chime and listen for the command.
                 awaiting = Some(Instant::now());
                 crate::sound::play(crate::sound::Sound::Blip);
@@ -281,6 +343,7 @@ pub fn start(shared: SharedRef, tx: Sender<AppEvent>) {
                     }
                     let _ = tx.send(AppEvent::Reply(reply.clone()));
                     crate::voice::speak(&reply);
+                    in_convo = true;
                 }
                 Err(e) => {
                     let _ = tx.send(AppEvent::Reply("My brain's offline right now.".into()));
@@ -288,6 +351,44 @@ pub fn start(shared: SharedRef, tx: Sender<AppEvent>) {
                 }
             }
             last_turn = Instant::now();
+        }
+    });
+}
+
+/// Global push-to-talk: hold Alt+Space anywhere (falls back to Ctrl+Alt+Space if
+/// another app owns Alt+Space). Tap = "listen for my next sentence".
+fn start_hotkey() {
+    std::thread::spawn(|| unsafe {
+        use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
+            GetAsyncKeyState, RegisterHotKey, MOD_ALT, MOD_CONTROL, MOD_NOREPEAT, VK_SPACE,
+        };
+        use windows_sys::Win32::UI::WindowsAndMessaging::{GetMessageW, MSG, WM_HOTKEY};
+        let combos = [(MOD_ALT, "Alt+Space"), (MOD_CONTROL | MOD_ALT, "Ctrl+Alt+Space")];
+        let Some((_, name)) =
+            combos.iter().find(|(m, _)| RegisterHotKey(std::ptr::null_mut(), 1, m | MOD_NOREPEAT, VK_SPACE as u32) != 0)
+        else {
+            crate::log("wake: couldn't register a push-to-talk hotkey");
+            return;
+        };
+        crate::log(&format!("wake: push-to-talk on {name}"));
+        let mut msg: MSG = std::mem::zeroed();
+        while GetMessageW(&mut msg, std::ptr::null_mut(), 0, 0) > 0 {
+            if msg.message != WM_HOTKEY {
+                continue;
+            }
+            crate::voice::stop(); // barge in: cut Bell off
+            crate::sound::play(crate::sound::Sound::Blip);
+            pet_anim("curious");
+            let t0 = Instant::now();
+            PTT.store(true, Ordering::Relaxed);
+            while GetAsyncKeyState(VK_SPACE as i32) as u16 & 0x8000 != 0 && t0.elapsed() < Duration::from_secs(30) {
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            PTT.store(false, Ordering::Relaxed);
+            if t0.elapsed() < Duration::from_millis(400) {
+                // Tap: treat the next sentence as a command.
+                LISTEN_UNTIL.store(now_ms() + 8000, Ordering::Relaxed);
+            }
         }
     });
 }

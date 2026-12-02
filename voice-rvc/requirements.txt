@@ -1,0 +1,10 @@
+# Python 3.10. Install CUDA torch FIRST:
+#   uv pip install torch==2.3.1 torchaudio==2.3.1 --index-url https://download.pytorch.org/whl/cu121
+rvc-python
+edge-tts
+piper-tts
+pedalboard
+soundfile>=0.12
+sounddevice
+soxr
+numpy<=1.23.5
