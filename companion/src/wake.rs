@@ -341,8 +341,11 @@ pub fn start(shared: SharedRef, tx: Sender<AppEvent>) {
                     if history.len() > 12 {
                         history.drain(..history.len() - 12);
                     }
-                    let _ = tx.send(AppEvent::Reply(reply.clone()));
-                    crate::voice::speak(&reply);
+                    // Bubble/app text appears when the voice starts, not before it.
+                    let (t2, r2) = (tx.clone(), reply.clone());
+                    crate::voice::speak_with(&reply, Some(Box::new(move || {
+                        let _ = t2.send(AppEvent::Reply(r2));
+                    })));
                     in_convo = true;
                 }
                 Err(e) => {

@@ -10,3 +10,4 @@ voices/**/*.pth
 voices/**/*.index
 models/**/*.onnx
 models/**/*.onnx.json
+cache/
