@@ -1,0 +1,15 @@
+{
+  "label": "All Might",
+  "description": "Booming, fearless symbol-of-peace hero",
+  "tts_engine": "kokoro",
+  "kokoro_voice": "am_fenrir",
+  "kokoro_speed": 1.04,
+  "pitch_shift": 2,
+  "body_shift": -1.0,
+  "fx_preset": "hero",
+  "index_rate": 0.5,
+  "protect": 0.5,
+  "rms_mix_rate": 0.75,
+  "sentence_gap": 0.18,
+  "f0_clean": true
+}

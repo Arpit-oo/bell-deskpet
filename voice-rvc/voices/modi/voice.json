@@ -1,0 +1,16 @@
+{
+  "label": "Modi",
+  "description": "Mitron! Desh ke pradhan sevak style motivator",
+  "tts_engine": "edge",
+  "edge_voice": "hi-IN-MadhurNeural",
+  "edge_rate": "-12%",
+  "body_shift": 0,
+  "fx_preset": "clean",
+  "index_rate": 0.85,
+  "protect": 0.5,
+  "rms_mix_rate": 0.4,
+  "sentence_gap": 0.4,
+  "f0_clean": true,
+  "pitch_shift": 2,
+  "f0_range_st": 0
+}

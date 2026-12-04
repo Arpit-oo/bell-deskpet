@@ -25,7 +25,15 @@ MODEL = next(
 )
 PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 8179
 
-kokoro = Kokoro(MODEL, os.path.join(HERE, "voices-v1.0.bin"))
+# Capped threads: by default ONNX Runtime grabs every core per sentence, which starves the
+# Windows audio engine (Spotify crackles / static while Bell speaks).
+import onnxruntime as ort
+
+_opts = ort.SessionOptions()
+_opts.intra_op_num_threads = int(os.environ.get("BELL_THREADS", "4"))
+_opts.inter_op_num_threads = 1
+kokoro = Kokoro.from_session(ort.InferenceSession(MODEL, _opts, providers=["CPUExecutionProvider"]),
+                             os.path.join(HERE, "voices-v1.0.bin"))
 SR = 24000
 
 
@@ -53,7 +61,7 @@ def commanding(x: np.ndarray, sr: int) -> np.ndarray:
 def synth(text: str, voice: str, style: str, speed: float) -> bytes:
     if style == "commanding":
         speed = speed * 1.0 / 0.91 * 0.97  # undo the resample slowdown, stay a touch deliberate
-    samples, sr = kokoro.create(text, voice=voice, speed=float(speed), lang="en-us" if voice[0] == "a" else "en-gb")
+    samples, sr = kokoro.create(text, voice=voice, speed=float(speed), lang={"a": "en-us", "b": "en-gb", "h": "hi"}.get(voice[0], "en-us"))  # h* = Hindi voices
     x = np.asarray(samples, dtype=np.float32)
     if style == "commanding":
         x = commanding(x, sr)

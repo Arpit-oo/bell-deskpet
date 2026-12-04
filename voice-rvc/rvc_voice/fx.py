@@ -6,6 +6,8 @@
     prime     - giant noble machine: commander + sub-octave engine layer, metal
                 chassis resonance, a little grit, wide hall. The "titan robot leader" sound.
     robot     - obvious robot: strong comb + ring-mod shimmer
+    hero      - booming human hero: no metal, big chest, forward 'projected' presence,
+                parallel drive for shout energy, punchy compression, short arena slap.
 
 BODY_SHIFT (semitones, usually -2..-5) lowers pitch AND formants first, so the
 speaker sounds physically larger, not just lower.
@@ -13,7 +15,7 @@ speaker sounds physically larger, not just lower.
 
 import numpy as np
 
-PRESETS = ("none", "clean", "commander", "prime", "robot")
+PRESETS = ("none", "clean", "commander", "prime", "robot", "hero")
 
 
 def _comb(x: np.ndarray, sr: int, delay_ms: float, feedback: float, mix: float) -> np.ndarray:
@@ -92,6 +94,8 @@ def apply(x: np.ndarray, sr: int, preset: str, body: float = 0.0) -> np.ndarray:
     elif preset == "robot":
         x = _comb(x, sr, delay_ms=4.2, feedback=0.45, mix=0.32)
         x = _ring(x, sr, freq=55.0, mix=0.12)
+    elif preset == "hero":
+        x = _grit(x, drive=2.6, mix=0.22)  # vocal-cord drive of a projected shout
 
     chain = [
         HighpassFilter(cutoff_frequency_hz=45 if preset == "prime" else 60),
@@ -102,6 +106,17 @@ def apply(x: np.ndarray, sr: int, preset: str, body: float = 0.0) -> np.ndarray:
     if preset == "clean":
         chain += [LowShelfFilter(cutoff_frequency_hz=180, gain_db=2.0),
                   PeakFilter(cutoff_frequency_hz=3000, gain_db=1.5, q=0.8)]
+    elif preset == "hero":
+        chain += [
+            LowShelfFilter(cutoff_frequency_hz=160, gain_db=4.0),        # big chest
+            PeakFilter(cutoff_frequency_hz=120, gain_db=2.0, q=1.0),     # weight
+            PeakFilter(cutoff_frequency_hz=500, gain_db=-2.0, q=1.2),    # boxiness out
+            PeakFilter(cutoff_frequency_hz=1400, gain_db=1.5, q=1.0),    # 'ring' of a belted voice
+            PeakFilter(cutoff_frequency_hz=3200, gain_db=3.0, q=0.8),    # projection / diction
+            HighShelfFilter(cutoff_frequency_hz=9000, gain_db=-3.0),
+            Compressor(threshold_db=-20, ratio=5.0, attack_ms=2, release_ms=70),  # punch, always loud
+            Reverb(room_size=0.25, damping=0.5, wet_level=0.11, dry_level=0.92, width=0.9),  # arena slap
+        ]
     elif preset == "prime":
         chain += [
             LowShelfFilter(cutoff_frequency_hz=140, gain_db=5.0),        # chest

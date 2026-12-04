@@ -40,6 +40,14 @@ INDEX_RATE = _env("INDEX_RATE", 0.75, float)     # 0..1, how much the index shap
 PROTECT = _env("PROTECT", 0.5, float)             # 0..0.5, protects consonants/breaths
 RMS_MIX_RATE = _env("RMS_MIX_RATE", 0.75, float) # 0 = output loudness envelope, 1 = input
 FILTER_RADIUS = _env("FILTER_RADIUS", 3, int)
+# Clean the pitch track before RVC: octave-error fix, fill 10-40 ms dropouts, drop
+# blips. Main fix for cracks/warble. F0_RANGE_ST > 0 also soft-limits pitch peaks to
+# +-N semitones around the median (keeps excited speech inside the model's range).
+F0_CLEAN = _env("F0_CLEAN", False, bool)
+F0_RANGE_ST = _env("F0_RANGE_ST", 0.0, float)
+# Full precision on GPU (rvc-python uses fp16 by default). Cleaner, slightly slower,
+# ~+0.3 GB VRAM. Global: applies when the server starts.
+RVC_FP32 = _env("RVC_FP32", False, bool)  # off: +VRAM on a 6 GB card shared with Ollama/whisper
 DEVICE = _env("DEVICE", "auto")                  # auto | cuda:0 | cpu
 
 # Post-RVC effect preset: none | clean | commander | prime | robot   (see rvc_voice/fx.py)

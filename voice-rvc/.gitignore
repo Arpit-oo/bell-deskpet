@@ -11,3 +11,5 @@ voices/**/*.index
 models/**/*.onnx
 models/**/*.onnx.json
 cache/
+models/**/*.zip
+voices/**/*.zip

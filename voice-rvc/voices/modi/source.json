@@ -1,0 +1,159 @@
+{
+  "title": "Narendra Modi - Indian PM (HI 🇮🇳) (RVC v2 RMVPE) (103 Epochs)",
+  "author": {
+    "name": "eatb.",
+    "discordUserId": "120514257262477312"
+  },
+  "md5": "632482ebccfaa4f71ce00c148be4f18b",
+  "uploadedAt": "2023-10-20T02:12:15.111Z",
+  "weightsLink": "https://www.weights.gg/models/clnxz8dx0007rwsyji4zhox9c",
+  "id": "clnxz8dx0007rwsyji4zhox9c",
+  "type": "v2",
+  "tags": [
+    "OG Character/Self",
+    "RVC V2",
+    "E-Celeb"
+  ],
+  "description": "This is an RVC v2 RMVPE model of Narendra Damodardas Modi, an Indian politician who has served as the 14th prime minister of India since May 2014. It was trained to 103 epochs (~5,000 steps) on a 1.29 hour dataset.\n\nhttps://huggingface.co/swagmaster69/narendramodi_rvc_v2/blob/main/narendramodi.zip",
+  "samples": [],
+  "files": [
+    {
+      "name": "ABOUT.txt",
+      "size": 88,
+      "md5": "71eceab20c588db68f2b75da59d5fd43"
+    },
+    {
+      "name": "NarendraModi.jpg",
+      "size": 128876,
+      "md5": "5c4966d14153517bc26f6230cd706d97"
+    },
+    {
+      "name": "model.index",
+      "size": 31588619,
+      "md5": "e0b583bbdc0d7321c85fce41860660f6"
+    },
+    {
+      "name": "model.pth",
+      "size": 55225574,
+      "md5": "632482ebccfaa4f71ce00c148be4f18b"
+    }
+  ],
+  "torchMetadata": {
+    "config": {
+      "spec_channels": 1025,
+      "segment_size": 32,
+      "inter_channels": 192,
+      "hidden_channels": 192,
+      "filter_channels": 768,
+      "n_heads": 2,
+      "n_layers": 6,
+      "kernel_size": 3,
+      "p_dropout": 0,
+      "resblock": "1",
+      "resblock_kernel_sizes": [
+        3,
+        7,
+        11
+      ],
+      "resblock_dilation_sizes": [
+        [
+          1,
+          3,
+          5
+        ],
+        [
+          1,
+          3,
+          5
+        ],
+        [
+          1,
+          3,
+          5
+        ]
+      ],
+      "upsample_rates": [
+        10,
+        10,
+        2,
+        2
+      ],
+      "upsample_initial_channel": 512,
+      "upsample_kernel_sizes": [
+        16,
+        16,
+        4,
+        4
+      ],
+      "emb_channels": null,
+      "spk_embed_dim": 109,
+      "gin_channels": 256,
+      "sr": 40000
+    },
+    "f0": 1,
+    "version": "v2",
+    "extra_info": {
+      "config": [
+        1025,
+        32,
+        192,
+        192,
+        768,
+        2,
+        6,
+        3,
+        0,
+        "1",
+        [
+          3,
+          7,
+          11
+        ],
+        [
+          [
+            1,
+            3,
+            5
+          ],
+          [
+            1,
+            3,
+            5
+          ],
+          [
+            1,
+            3,
+            5
+          ]
+        ],
+        [
+          10,
+          10,
+          2,
+          2
+        ],
+        512,
+        [
+          16,
+          16,
+          4,
+          4
+        ],
+        109,
+        256,
+        40000
+      ],
+      "info": "105epoch",
+      "sr": "40k",
+      "f0": 1,
+      "version": "v2"
+    }
+  },
+  "url": "https://huggingface.co/swagmaster69/narendramodi_rvc_v2/blob/main/narendramodi.zip",
+  "originalFileList": [
+    "ABOUT.txt",
+    "NarendraModi.jpg",
+    "added_IVF256_Flat_nprobe_1_narendramodi_v2.index",
+    "narendramodi.pth"
+  ]
+}

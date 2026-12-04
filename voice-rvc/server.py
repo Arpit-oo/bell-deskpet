@@ -17,10 +17,17 @@ one request. Run:  python server.py   (host/port from config.py)
 import hashlib
 import json
 import threading
+import time
 from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import config
+
+try:  # same reason as Kokoro: don't let torch's CPU ops take every core
+    import torch as _torch
+    _torch.set_num_threads(int(__import__("os").environ.get("BELL_THREADS", "4")))
+except Exception:
+    pass
 from rvc_voice import VoiceBank, voices
 
 bank: VoiceBank = None
@@ -34,7 +41,7 @@ def _cache_path(pipe, text, pitch):
     c = pipe.cfg
     key = json.dumps([text, pitch, c.MODEL_PATH, c.INDEX_PATH, c.PITCH_SHIFT, c.BODY_SHIFT, c.FX_PRESET,
                       c.TTS_ENGINE, c.KOKORO_VOICE, c.KOKORO_SPEED, c.EDGE_VOICE, c.EDGE_RATE, c.INDEX_RATE,
-                      c.PROTECT, c.RMS_MIX_RATE, c.SENTENCE_GAP], default=str)
+                      c.PROTECT, c.RMS_MIX_RATE, c.SENTENCE_GAP, c.F0_CLEAN, c.F0_RANGE_ST, c.RVC_FP32], default=str)
     return CACHE / c.NAME / (hashlib.sha1(key.encode()).hexdigest() + ".wav")
 
 
@@ -57,12 +64,38 @@ def tts_cached(pipe, text, pitch=None) -> bytes:
     return wav
 
 
+_last_live = [0.0]   # time of the last real /tts or /speak request
+
+
+def _gpu_free_mb():
+    try:
+        import torch
+
+        if torch.cuda.is_available():
+            return torch.cuda.mem_get_info()[0] / 2**20
+    except Exception:
+        pass
+    return 1e9
+
+
+def _gpu_busy():
+    """Pre-render is background work: never compete with a live reply, and back off when the
+    6 GB GPU is nearly full (Ollama + whisper + RVC overflowing froze the laptop)."""
+    return time.time() - _last_live[0] < 20 or _gpu_free_mb() < 700
+
+
 def _prerender_worker():
     while True:
         with _prerender_cv:
             while not _prerender_q:
                 _prerender_cv.wait()
+        while _gpu_busy():
+            time.sleep(1.0)
+        with _prerender_cv:
+            if not _prerender_q:
+                continue
             name, text = _prerender_q.pop(0)
+        time.sleep(0.2)  # leave the GPU some air between lines
         try:
             pipe = bank.get(name)
             if not _cache_path(pipe, text, None).is_file():
@@ -126,6 +159,7 @@ class Handler(BaseHTTPRequestHandler):
             pipe = bank.get(name)
             pitch = int(req["pitch"]) if req.get("pitch") is not None else None
 
+            _last_live[0] = time.time()
             if self.path == "/tts":
                 wav = tts_cached(pipe, text, pitch)
                 self.send_response(200)

@@ -28,12 +28,13 @@ def main():
                     help="output pitch medians (Hz) to try, before BODY_SHIFT")
     ap.add_argument("--runs", type=int, default=2, help="repeats per candidate (RVC on GPU is noisy)")
     ap.add_argument("--dry", action="store_true", help="don't write voice.json")
+    ap.add_argument("--text", default=LINE, help="test line (use the voice's own language)")
     a = ap.parse_args()
 
     OUT.mkdir(exist_ok=True)
     bank = VoiceBank(a.voice)
     pipe = bank.get()
-    x, sr = pipe.tts.synth(LINE)
+    x, sr = pipe.tts.synth(a.text)
     f0_in, base_hz, _ = stats(x, sr)
     print(f"base TTS ({pipe.cfg.TTS_ENGINE}) median {base_hz:.1f} Hz")
 
