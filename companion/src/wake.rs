@@ -254,6 +254,7 @@ pub fn start(shared: SharedRef, tx: Sender<AppEvent>) {
     std::thread::spawn(move || {
         let mut awaiting: Option<Instant> = None; // heard "Hey Bell", waiting for the command
         let mut history: Vec<Value> = Vec::new();
+        let mut last_persona = String::new();
         let mut last_turn = Instant::now();
         let mut in_convo = false; // Bell just answered: a reply needs no wake word
         let debug = std::env::var("BELL_WAKE_DEBUG").is_ok();
@@ -331,8 +332,11 @@ pub fn start(shared: SharedRef, tx: Sender<AppEvent>) {
 
             crate::log(&format!("wake: \"{raw}\""));
             pet_anim("nod");
-            if last_turn.elapsed() > Duration::from_secs(180) {
+            // New persona = new conversation (no lines from the old character leak in).
+            let persona_now = shared.lock().map(|s| s.store.prefs.personality.clone()).unwrap_or_default();
+            if last_turn.elapsed() > Duration::from_secs(180) || persona_now != last_persona {
                 history.clear();
+                last_persona = persona_now;
             }
             history.push(json!({ "role": "user", "content": cmd }));
             match crate::ai::chat(&shared, &tx, &history) {

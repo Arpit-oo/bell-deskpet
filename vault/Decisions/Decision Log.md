@@ -1,6 +1,6 @@
 ---
 tags: [decisions]
-updated: 2026-12-02
+updated: 2026-12-04
 ---
 
 # Decision Log
@@ -9,7 +9,33 @@ Back to [[00 Home]] · Newest first. Add a line for every choice someone might l
 
 | Date | Decision | Why |
 |---|---|---|
+| 2026-12-04 | Voice helpers BELOW_NORMAL priority, 4 threads | They starved the Windows audio engine (static over Spotify) |
+| 2026-12-04 | Modi: no forced "Mitron"; opener kept at most every 4th line (`prime::vary_opener`) | Forced prefix + history copying = "mitron mitron" loop |
+| 2026-12-04 | One robot POST path `device::post_async` (never under the shared lock) | Offline robot froze the app for 3 s per command |
+| 2026-12-04 | Robot media: one 11 KB buffer, 6 s frame timeout | Leak on bad first frame; frozen screen if Bell died |
 | 2026-12-02 | Obsidian vault in `vault/`, `Voice/` usable as its own vault | Fast orientation for future dev sessions and new voices |
+| 2026-12-04 | Character faces as vector art (notch + robot), not bitmaps | Animatable (blink, talk), tiny, same design on both; ESP32 has no RAM for sprites sheets |
+| 2026-12-04 | Robot media = ffmpeg JPEG frames streamed, TJpg_Decoder direct to panel | No PSRAM / frame buffer; any format via ffmpeg; ~8 fps target |
+| 2026-12-03 | Notch draws Hindi with rustybuzz + Nirmala UI; robot gets transliterated text | Hindi showed as squares |
+| 2026-12-03 | Prime calls the user "friend" | Arpit |
+| 2026-12-03 | Claude-waiting + reminder lines per persona, spoken in the RVC voice | Modi: "दोस्त, Claude को देखिए!" |
+| 2026-12-03 | Robot screen commands without LLM ("show the clock") | Daily use |
+| 2026-12-03 | Pasted lists: due dates from text (heading, weekday), never invented "today" | 3b/1.5b put everything on today |
+| 2026-12-03 | Modi: Madhur kept, slowed −12%, index 0.85 / rms 0.4; Hindi Kokoro fallback | A/B "all same"; grid: smoother |
+| 2026-12-03 | Autostart at login installed | Bell (and its voice server) was off → bad fallback voice |
+| 2026-12-02 | LLM → qwen2.5:1.5b, output capped (num_predict 200) | Scope is tasks/reminders/habits; VRAM peak now 4.0 GB. Uncapped 1.5b looped > 2 min |
+| 2026-12-02 | Habits via voice (add / I did X / list) in `commands.rs` | Arpit's core use case |
+| 2026-12-02 | Modi voice: edge hi-IN-Madhur → RVC +1, clean FX. Persona Hindi fixed lines, English free chat, no politics | Only Devanagari-capable base; 1.5b can't write Hindi |
+| 2026-12-02 | Speech filter keeps Devanagari, splits on । | Virama/nukta were stripped, garbling Hindi |
+| 2026-12-02 | Reply text shows ≤ 4 s even if voice is slower | Replies took 12–24 s waiting on voice |
+| 2026-12-02 | Tasks/reminders/list/done parsed on CPU (`commands.rs`), pasted lists → bulk organizer; LLM 3b first; fp32 off; prerender yields to live use + low VRAM | Laptop froze: 7b+whisper+RVC overflowed 6 GB GPU; 7b fumbled add_reminder |
+| 2026-12-02 | All Might calls user "young man", never the name | Name came out as "Aryan" |
+| 2026-12-02 | All Might uses show catchphrases | Arpit: personal fan project |
+| 2026-12-02 | RVC fp32 global + `f0_clean` + index 0.5 for All Might | Crack grid: less buzz/flicker. Leftover cracks = small model → retrain |
+| 2026-12-02 | All Might voice: Kokoro am_fenrir → RVC +2 → body −1 → new `hero` FX (no metal) | Audition: fenrir widest range + fewest flips. Online tip (edge Guy, pitch 0/−2) measured worst |
+| 2026-12-02 | All Might persona = separate instant-command `Pack` in `prime.rs` + hype pack + chat style | Same commands, character lines; pre-render follows persona |
+| 2026-12-02 | All Might model is a third-party character voice Arpit supplied; local and personal only, never committed | Exception to the "own voice" rule, chosen by Arpit |
+| 2026-12-02 | Worry/fear goes to the AI, not an instant quote | Context matters ("scared about my exam") |
 | 2026-12-02 | Pre-render fixed Prime lines + disk cache in voice server | Uncached render ~5 s with GPU nearly full; cached 0.24 s |
 | 2026-12-02 | Text appears when the voice starts (`speak_with` callback) | Text used to arrive 2–5 s before the audio |
 | 2026-12-02 | Instant Prime commands bypass the LLM | Reliable, zero-latency motivation / roll out / speech |

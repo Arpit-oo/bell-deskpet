@@ -1,6 +1,6 @@
 ---
 tags: [companion, voice-input]
-updated: 2026-12-02
+updated: 2026-12-03
 ---
 
 # Talking to Bell
@@ -19,6 +19,33 @@ Back to [[Companion]] · Code: `companion/src/wake.rs`, `voice.rs`
 | Typed | App → Ask Bell (mic button too) |
 
 Ctrl+Space is deliberately **not used** (Wispr Flow owns it).
+
+## Commands (no LLM, `commands.rs`)
+
+| Say | Does |
+|---|---|
+| remind me to X at 6 pm / in 20 minutes / tomorrow at 10 / tonight | one-off reminder ("at 6" = the next 6 o'clock ahead) |
+| remind me to X every hour / every day at 10 pm | repeating reminder |
+| remind me to X (no time) | in 30 minutes |
+| add X to my list / add a task to X / add tasks A, B and C / new task: X | tasks ("today"/"tomorrow" at the end sets the due date) |
+| what's on my list / remind me of today's tasks | reads open tasks |
+| mark X as done / I finished X | completes a task |
+| add a habit to X at 7 am / new habit: X / track X daily | habit (optional daily nudge time) |
+| I did X / did my X / check off X | checks off a habit, or a task if no habit matches (stem match: meditation ≈ meditate) |
+| what are my habits | habits left today |
+| show the clock / switch to music / show your face / go to focus view / life / auto | robot screen (`/api/view`) |
+
+- Several in one sentence: "remind me to stretch at 6 pm **and** add a task to pay the wifi bill". Splits only where the next part starts with a command word, so "buy bread and eggs" stays one task.
+- If any part isn't understood, the whole message goes to the LLM.
+- Replies follow the persona (All Might "young man", Modi in Hindi). Text shows within 4 s even if the voice is still rendering.
+- Tests: `cargo test commands`.
+
+## Spoken alerts (persona lines, `commands.rs`)
+
+| Event | Modi | All Might | Prime | Others |
+|---|---|---|---|---|
+| Claude Code waiting (`claude_line`) | "दोस्त, Claude को देखिए! Claude को आपकी ज़रूरत है।" | "Young man! Claude needs you!" | "Friend, Claude needs you." | "{name}, Claude needs you." |
+| Reminder fires (`reminder_line`) | "दोस्त, याद दिलाना था: X। चलिए, अभी कीजिए!" | "Young man! It's time: X!" | "Friend, it is time: X." | "Reminder: X" |
 
 ## Pipeline
 
@@ -44,3 +71,15 @@ Logs levels, segment lengths, and every transcript (`ptt=`, `overlap=`).
 - 2026-12-02: whisper heard "Silence." in background noise; "silence" was a stop word, so Bell muted itself and answered silently. Fixed: hallucination-prone words removed from the stop list, plus auto-unmute when addressed.
 
 Related: [[AI Brain and Persona]] · [[Voice/Integration with Bell|Voice Integration]]
+
+## Face commands (2026-12-04)
+
+| Say | Does |
+|---|---|
+| show the original face / vanilla eyes / normal face | vanilla eyes (`face_style` classic) |
+| use the themed face / mixed face | original eyes + character features (`themed`) |
+| use the character face | All Might / Prime / Modi face again |
+| make your eyes pink / green / blue / orange / mint / white | robot eye colour theme |
+| do a rainbow / show stars / do a glitch / cry / wink / laugh / nod / yawn | robot animation |
+
+App: Robot tab → **Face** card (Character / Original, eye colour, every animation as a button).

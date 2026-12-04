@@ -1,11 +1,14 @@
-//! Prime: instant voice commands that skip the AI round-trip.
+//! Instant voice commands that skip the AI round-trip, with a line pack per persona.
 //!
 //!   "motivate me" / "give me a quote" / "drop a line" -> a random rally line
 //!   "roll out" / "let's roll" / "mission start"       -> focus mission starts + rally cry
-//!   "final speech" / "message to all" / "speech"      -> a full commander's address
+//!   "final speech" / "message to all" / "speech"      -> a full address
 //!   "mission complete" / "stand down"                 -> mission ends + honours
 //!
-//! Everything here is original writing in the style of a noble robot leader.
+//! Packs: Prime (noble robot leader, the default) and All Might (booming, fearless
+//! symbol-of-peace hero; extra triggers "plus ultra", "go beyond").
+//! Prime lines are original. All Might lines mix original lines with his short show
+//! catchphrases, and always call the user "young man" (never their name).
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::Sender;
@@ -89,13 +92,247 @@ const SPEECHES: &[&str] = &[
      I stand with you.",
 ];
 
-/// Every fixed line, name filled in: pre-rendered by the voice server so they play instantly.
-pub fn all_lines(name: &str) -> Vec<String> {
-    let name = if name.is_empty() { "soldier" } else { name };
-    [QUOTES, ROLL_OUT, STAND_DOWN, SPEECHES].iter().flat_map(|l| l.iter()).map(|s| s.replace("{name}", name)).collect()
+// --- All Might: booming, fearless, laughs in the face of trouble, calls you "young man". ---
+
+const AM_QUOTES: &[&str] = &[
+    "Fear not! Why? Because I am here!",
+    "It's fine now, young man. Why? Because I am here!",
+    "Young man, you can become a hero!",
+    "Go beyond! Plus Ultra!",
+    "Whenever you feel scared, young man, smile! A smile scares the fear away!",
+    "A true hero always finds a way for justice to be served! Now find yours!",
+    "Fear not, young man! A little struggle is just the warm up before the real show!",
+    "Ha ha ha! You call that a wall? Walls exist to be smashed through, young man!",
+    "A true hero smiles hardest when things look worst. So smile, young man, and keep going!",
+    "Your limits are only where you stopped last time. Today, go one step further!",
+    "Nobody is born a hero, young man. You become one, one brave choice at a time!",
+    "When your arms are tired and your mind says stop, that is exactly when heroes are made!",
+    "Ha ha! Doubt is loud, but it is never as loud as a hero who refuses to quit!",
+    "Listen well, young man! Strength is not about never falling. It is about how fast you stand back up!",
+    "The world does not need you to be perfect. It needs you to show up. So show up, young man!",
+    "Every hour of honest work is a punch thrown at the future you want. Keep swinging!",
+    "Fear not! Being scared just means you are about to do something brave!",
+    "A smile is the strongest armour there is, young man. Wear it into battle!",
+    "Even the mightiest hero started out weak. What mattered was that he never stopped training!",
+    "Your heart is already the heart of a hero, young man. Now let your hands catch up!",
+    "You are tougher than this problem. I can see it. Now go prove me right!",
+    "Ha ha ha! Is that sweat? Excellent! That is what progress looks like!",
+    "Do not wait to feel ready, young man. Heroes act first and feel ready later!",
+    "One more rep, one more page, one more line of code. That is how legends are built!",
+    "The people who change the world are simply the ones who kept going when it got hard!",
+    "Go beyond, young man! Further than yesterday, further than you thought you could!",
+    "Fear not, young man! Every hero gets knocked down. The comeback is the best part!",
+    "Your future self is watching and cheering. Give them something to cheer about!",
+];
+
+const AM_ROLL_OUT: &[&str] = &[
+    "Detroit Smash! Focus mode engaged, young man. Plus Ultra!",
+    "I am here! And so are you. Twenty five minutes, young man. Go beyond! Plus Ultra!",
+    "Ha ha ha! Now that is the spirit! Focus mode engaged, young man. Go beyond!",
+    "Twenty five minutes, full power, no holding back! Let's go, young man!",
+    "Distractions? Smashed! The stage is set, young man. Show me what you've got!",
+    "Fear not, the clock is on your side! Twenty five minutes of pure hero work. Begin!",
+];
+
+const AM_STAND_DOWN: &[&str] = &[
+    "United States of Smash! Mission complete! Splendid work, young man!",
+    "Ha ha ha! Splendid work today, young man! Rest well. Heroes need to recharge too!",
+    "Mission complete! You gave it everything, young man. I could not be prouder!",
+    "Well done, young man! Today you went beyond. Tomorrow, we go even further!",
+];
+
+const AM_SPEECHES: &[&str] = &[
+    "Young man! Listen to me. There will be days when the work feels too heavy and the road too long. \
+     On those days, I want you to remember something. Every hero you have ever admired was once exactly where \
+     you are, tired and unsure, and they kept going anyway. That is the whole secret. Not talent. Not luck. \
+     Refusing to give up. So lift your chin, put a smile on that face, and take one more step. \
+     Fear not! You are stronger than you know. Now go beyond!",
+    "Ha ha ha! Gather round, everyone, because I have something to say about this young man! \
+     This one does not quit. When things go wrong, they get back up. When the problem is hard, they dig in. \
+     That, my friends, is what a hero looks like. Not the one who never falls, but the one who rises every \
+     single time. Young man, the world will need people like you. So keep training, keep learning, keep smiling. \
+     Your story is only just beginning!",
+    "Young man, a hero's job is to save people with a smile, and today the person you are saving is you. \
+     Save yourself from the easy way out. Save yourself from the excuse that sounds so reasonable. \
+     Every focused hour is a rescue. Every finished task is a victory for the person you will become. \
+     I believe in you completely, young man. Now go out there and show everyone, including yourself, \
+     what a real hero can do!",
+];
+
+// --- Modi style: grand Hindi orator. "मित्रों", "भाइयों और बहनों", संकल्प. Motivation only, no politics. ---
+
+const MODI_QUOTES: &[&str] = &[
+    "हर बड़ा बदलाव एक छोटे कदम से शुरू होता है। आज वो कदम उठाइए!",
+    "दोस्त, मेहनत का कोई shortcut नहीं होता। और आपको shortcut की ज़रूरत भी नहीं है!",
+    "जब इरादा पक्का हो, तो कोई भी deadline बड़ी नहीं होती।",
+    "आज का एक घंटा, कल की सफलता की नींव है।",
+    "सुनिए, आलस को कहिए अलविदा, और मेहनत का कीजिए स्वागत!",
+    "आप थके हुए नहीं हैं, आप तैयार हो रहे हैं!",
+    "संकल्प से सिद्धि तक! आज का संकल्प: पहले काम, फिर आराम।",
+    "Phone नीचे रखिए, और सपने ऊपर रखिए!",
+    "मित्रों, हार मानना आपके DNA में ही नहीं है!",
+    "हर पूरा किया हुआ task, आपके भविष्य की एक मज़बूत ईंट है।",
+    "देखिए, परीक्षा से डरना नहीं है, परीक्षा को उत्सव बनाना है!",
+    "छोटी छोटी जीत से ही बड़ी विजय बनती है। आज एक जीत पक्की कीजिए!",
+    "Consistency ही असली superpower है, दोस्त!",
+    "आत्मनिर्भर बनिए। अपना काम, अपने हाथ से, आज ही!",
+    "Notification आते रहेंगे, सपने इंतज़ार नहीं करेंगे।",
+    "आज की मेहनत, कल का आत्मविश्वास। चलिए!",
+];
+
+const MODI_ROLL_OUT: &[&str] = &[
+    "Focus mode चालू! पच्चीस मिनट, पूरी ताकत से। चलिए शुरू करते हैं!",
+    "Distractions पर आज से पाबंदी! काम शुरू!",
+    "संकल्प लिया है, तो पूरा भी करेंगे। Focus mission शुरू!",
+];
+
+const MODI_STAND_DOWN: &[&str] = &[
+    "आज आपने कमाल कर दिया! अब आराम कीजिए, कल फिर नई ऊर्जा से मिलेंगे।",
+    "Mission पूरा हुआ, दोस्त! मुझे आप पर गर्व है।",
+];
+
+const MODI_SPEECHES: &[&str] = &[
+    "मेरे प्यारे मित्रों, भाइयों और बहनों! आज मैं आपसे मन की बात करना चाहता हूँ। जीवन में कई बार लगता है कि रास्ता लंबा है \
+     और मंज़िल दूर। लेकिन मित्रों, हर बड़ी यात्रा एक कदम से शुरू होती है। आपकी हर छोटी कोशिश, हर पूरा किया हुआ task, \
+     आपके भविष्य की मज़बूत नींव है। इसलिए रुकना नहीं है, थकना नहीं है। आज संकल्प लीजिए कि आप अपना सर्वश्रेष्ठ देंगे। \
+     और मुझे पूरा विश्वास है, आप करके दिखाएंगे!",
+    "मित्रों! हर वो घंटा जो आप मेहनत में लगाते हैं, वो आपकी कहानी का एक नया अध्याय है। लोग कहेंगे ये मुश्किल है। \
+     मैं कहता हूँ, मुश्किल है, इसीलिए तो आप इसे करेंगे! आलस को हराना है, distraction को हराना है, और खुद को जिताना है। \
+     तो बोलिए मेरे साथ: मैं कर सकता हूँ! मैं करूँगा! धन्यवाद मित्रों!",
+];
+
+/// Fills {name}, capitalised at the start of a sentence ("friend. Hear me" -> "Friend. Hear me").
+pub fn fill_name(s: &str, name: &str) -> String {
+    let mut out = String::new();
+    let mut rest = s;
+    while let Some(i) = rest.find("{name}") {
+        out.push_str(&rest[..i]);
+        let t = out.trim_end();
+        if t.is_empty() || t.ends_with(['.', '!', '?']) {
+            let mut c = name.chars();
+            if let Some(f) = c.next() {
+                out.extend(f.to_uppercase());
+                out.push_str(c.as_str());
+            }
+        } else {
+            out.push_str(name);
+        }
+        rest = &rest[i + 6..];
+    }
+    out.push_str(rest);
+    out
+}
+
+/// How a persona addresses the user: Prime always says "friend" (Arpit's choice).
+pub fn address(persona: &str, name: &str) -> String {
+    match persona {
+        "prime" => "friend".to_string(),
+        _ if name.is_empty() => pack(persona).nameless.to_string(),
+        _ => name.to_string(),
+    }
+}
+
+// --- Voice <-> persona pairing: a character voice always speaks as that character. ---
+
+/// Personas that own a trained voice (folder name in voice-rvc/voices = persona id).
+const CHARACTERS: &[&str] = &["prime", "allmight", "modi"];
+
+/// "rvc:modi" -> Some("modi"). Kokoro / other voices -> None.
+pub fn persona_for_voice(voice: &str) -> Option<&'static str> {
+    let v = voice.strip_prefix("rvc:")?;
+    CHARACTERS.iter().find(|c| **c == v).copied()
+}
+
+pub fn is_character(persona: &str) -> bool {
+    CHARACTERS.contains(&persona)
+}
+
+/// Persona Bell should have for `voice`, given the current one. A character voice forces
+/// its character; a plain voice drops a character persona (its lines belong to its voice).
+pub fn persona_after_voice(voice: &str, current: &str) -> String {
+    match persona_for_voice(voice) {
+        Some(p) => p.to_string(),
+        None if is_character(current) => "hype".to_string(),
+        None => current.to_string(),
+    }
+}
+
+/// Short hello when the voice/character changes.
+pub fn hello(persona: &str) -> &'static str {
+    match persona {
+        "prime" => "Hello, friend. I am ready.",
+        "allmight" => "I am here! Hello, young man!",
+        "modi" => "नमस्ते दोस्त!",
+        _ => "Hi! Testing, one, two.",
+    }
+}
+
+/// One persona's instant-command lines.
+struct Pack {
+    quotes: &'static [&'static str],
+    roll_out: &'static [&'static str],
+    stand_down: &'static [&'static str],
+    speeches: &'static [&'static str],
+    nameless: &'static str, // stands in for {name} when no name is set
+}
+
+const PRIME: Pack = Pack { quotes: QUOTES, roll_out: ROLL_OUT, stand_down: STAND_DOWN, speeches: SPEECHES, nameless: "soldier" };
+const ALL_MIGHT: Pack =
+    Pack { quotes: AM_QUOTES, roll_out: AM_ROLL_OUT, stand_down: AM_STAND_DOWN, speeches: AM_SPEECHES, nameless: "young man" };
+
+const MODI: Pack =
+    Pack { quotes: MODI_QUOTES, roll_out: MODI_ROLL_OUT, stand_down: MODI_STAND_DOWN, speeches: MODI_SPEECHES, nameless: "मित्र" };
+
+/// Pack for prefs.personality. Every other persona keeps the Prime commands.
+fn pack(persona: &str) -> &'static Pack {
+    match persona {
+        "allmight" => &ALL_MIGHT,
+        "modi" => &MODI,
+        _ => &PRIME,
+    }
+}
+
+/// Every fixed line of the persona's pack, name filled in: pre-rendered by the voice
+/// server so they play instantly.
+pub fn all_lines(name: &str, persona: &str) -> Vec<String> {
+    let p = pack(persona);
+    let name = address(persona, name);
+    [p.quotes, p.roll_out, p.stand_down, p.speeches].iter().flat_map(|l| l.iter()).map(|s| fill_name(s, &name)).collect()
 }
 
 static LAST: AtomicUsize = AtomicUsize::new(usize::MAX);
+
+/// Openers Modi leans on. Said every line they turn into "mitron mitron".
+const MODI_OPENERS: &[&str] = &["भाइयों और बहनों,", "भाइयों और बहनों", "मेरे प्यारे मित्रों,", "मित्रों,", "मित्रों", "मित्र,", "Mitron,", "Mitron!", "Mitron"];
+static MODI_LINES: AtomicUsize = AtomicUsize::new(0);
+static MODI_LAST_OPENED: AtomicUsize = AtomicUsize::new(usize::MAX / 2);
+
+/// Strips Modi's stock opener unless it's been 4+ lines since the last one. Other personas untouched.
+pub fn vary_opener(persona: &str, text: &str) -> String {
+    if persona != "modi" {
+        return text.to_string();
+    }
+    let n = MODI_LINES.fetch_add(1, Ordering::Relaxed);
+    let t = text.trim();
+    let Some(op) = MODI_OPENERS.iter().find(|o| t.starts_with(**o)) else { return t.to_string() };
+    let last = MODI_LAST_OPENED.load(Ordering::Relaxed);
+    if n.wrapping_sub(last) >= 4 {
+        MODI_LAST_OPENED.store(n, Ordering::Relaxed);
+        return t.to_string();
+    }
+    let rest = t[op.len()..].trim_start_matches([' ', ',', '!']).trim_start();
+    let mut c = rest.chars();
+    match c.next() {
+        Some(f) => f.to_uppercase().collect::<String>() + c.as_str(),
+        None => t.to_string(),
+    }
+}
+
+/// A random motivational line from the persona's own pack (fallback when the AI misfires).
+pub fn quote(persona: &str, name: &str) -> String {
+    let p = pack(persona);
+    fill_name(pick(p.quotes), &address(persona, name))
+}
 
 /// Random pick that never repeats the previous line.
 fn pick<'a>(list: &[&'a str]) -> &'a str {
@@ -106,6 +343,37 @@ fn pick<'a>(list: &[&'a str]) -> &'a str {
     }
     LAST.store(i, Ordering::Relaxed);
     list[i]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn modi_no_mitron_loop() {
+        // 12 lines that all open with an opener: at most 3 keep it, never two in a row.
+        let lines: Vec<String> = (0..12).map(|i| vary_opener("modi", if i % 2 == 0 { "मित्रों, काम हो गया!" } else { "Mitron, keep going." })).collect();
+        let opened: Vec<bool> = lines.iter().map(|l| l.starts_with("मित्रों") || l.starts_with("Mitron")).collect();
+        assert!(opened.iter().filter(|o| **o).count() <= 3, "{lines:?}");
+        assert!(!opened.windows(2).any(|w| w[0] && w[1]), "{lines:?}");
+        assert_eq!(vary_opener("prime", "Mitron, hi."), "Mitron, hi.");
+        assert!(lines.contains(&"Keep going.".to_string()));
+    }
+
+    #[test]
+    fn pairing() {
+        assert_eq!(persona_after_voice("rvc:prime", "modi"), "prime");
+        assert_eq!(persona_after_voice("am_onyx", "modi"), "hype");
+        assert_eq!(persona_after_voice("am_onyx", "bro"), "bro");
+        assert_eq!(persona_after_voice("rvc:myvoice", "kawaii"), "kawaii");
+    }
+
+    #[test]
+    fn friend_fill() {
+        assert_eq!(fill_name("{name}. Hear me.", "friend"), "Friend. Hear me.");
+        assert_eq!(fill_name("Stand tall, {name}.", "friend"), "Stand tall, friend.");
+        assert!(all_lines("Arpit", "prime").iter().all(|l| !l.contains("Arpit")));
+    }
 }
 
 fn has_any(t: &str, keys: &[&str]) -> bool {
@@ -123,47 +391,43 @@ fn norm(t: &str) -> String {
 }
 
 fn gesture(name: &str) {
-    if let Some(base) = crate::device::current_base() {
-        let n = name.to_string();
-        std::thread::spawn(move || {
-            let _ = ureq::post(&format!("{base}/api/anim")).timeout(std::time::Duration::from_secs(3)).send_json(json!({ "name": n }));
-        });
-    }
+    crate::device::post_async("/api/anim", json!({ "name": name }));
 }
 
 fn robot(path: &str, body: serde_json::Value) {
-    if let Some(base) = crate::device::current_base() {
-        let p = path.to_string();
-        std::thread::spawn(move || {
-            let _ = ureq::post(&format!("{base}{p}")).timeout(std::time::Duration::from_secs(3)).send_json(body);
-        });
-    }
+    crate::device::post_async(path, body);
 }
 
-/// If `text` is a Prime command, carries it out and returns the line to say.
+/// If `text` is an instant command, carries it out and returns the persona's line to say.
 pub fn quick(shared: &SharedRef, _tx: &Sender<AppEvent>, text: &str) -> Option<String> {
     let t = norm(text);
     if t.is_empty() || t.split_whitespace().count() > 14 {
         return None; // long messages are real questions: let the AI think
     }
-    let name = shared.lock().ok()?.store.prefs.name.clone();
-    let fill = |s: &str| s.replace("{name}", if name.is_empty() { "soldier" } else { &name });
+    let (name, persona) = {
+        let sh = shared.lock().ok()?;
+        (sh.store.prefs.name.clone(), sh.store.prefs.personality.clone())
+    };
+    let p = pack(&persona);
+    let addr = address(&persona, &name);
+    let fill = |s: &str| fill_name(s, &addr);
 
-    if has_any(&t, &["roll out", "rollout", "let's roll", "lets roll", "mission start", "start the mission", "begin the mission", "move out"]) {
+    if has_any(&t, &["roll out", "rollout", "let's roll", "lets roll", "mission start", "start the mission", "begin the mission", "move out",
+                     "plus ultra", "go beyond"]) {
         shared.lock().ok()?.live.focus_until = crate::server::unix_now() + 25 * 60;
         robot("/api/pomodoro", json!({ "action": "start" }));
         gesture("nod");
-        return Some(fill(pick(ROLL_OUT)));
+        return Some(fill(pick(p.roll_out)));
     }
     if has_any(&t, &["mission complete", "mission accomplished", "stand down", "end the mission", "we're done for today", "done for today"]) {
         shared.lock().ok()?.live.focus_until = 0;
         robot("/api/pomodoro", json!({ "action": "stop" }));
         gesture("laugh");
-        return Some(fill(pick(STAND_DOWN)));
+        return Some(fill(pick(p.stand_down)));
     }
-    if has_any(&t, &["speech", "message to all", "your message", "message to the", "message for", "address the troops", "rally the troops", "final words", "last words"]) {
+    if has_any(&t, &["speech", "message to all", "your message", "message to the", "message for", "address the troops", "rally the troops", "final words", "last words", "bhashan", "mann ki baat", "mitron"]) {
         gesture("nod");
-        return Some(fill(pick(SPEECHES)));
+        return Some(fill(pick(p.speeches)));
     }
     if has_any(
         &t,
@@ -171,7 +435,7 @@ pub fn quick(shared: &SharedRef, _tx: &Sender<AppEvent>, text: &str) -> Option<S
           "encourage me", "i need strength", "i feel like giving up", "i want to give up", "i'm tired", "im tired"],
     ) {
         gesture("nod");
-        return Some(fill(pick(QUOTES)));
+        return Some(fill(pick(p.quotes)));
     }
     None
 }

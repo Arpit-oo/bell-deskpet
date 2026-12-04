@@ -1,6 +1,6 @@
 ---
 tags: [companion, rust]
-updated: 2026-12-02
+updated: 2026-12-04
 ---
 
 # Companion (bell.exe)
@@ -18,10 +18,11 @@ Back to [[00 Home]] · Code: `companion/` · Rust, no Electron, ~50 MB idle
 | `server.rs` | HTTP app + JSON API on 127.0.0.1:7777, proxies `/pet/*` to the robot, `AppEvent` enum |
 | `app.html` | The whole web UI (single file, embedded): Today, Tasks, Ask Bell, Notes, Pet, Settings, Personality |
 | `ai.rs` | Ollama chat + tools, persona prompt, bulk task import, day plan, inbox watcher. See [[AI Brain and Persona]] |
-| `prime.rs` | Instant Prime commands (roll out, motivate, speech, stand down) |
+| `commands.rs` | Task / reminder / habit / list commands parsed on the CPU, persona-aware replies (Hindi for Modi) |
+| `prime.rs` | Instant commands (roll out, motivate, speech, stand down), one line pack per persona (Prime, All Might) |
 | `wake.rs` | Always-on "Hey Bell", Alt+Space push-to-talk, follow-ups. See [[Talking to Bell]] |
 | `voice.rs` | Speech-to-text (whisper) and voice out (RVC → Kokoro → Piper), `speak_with` sync. See [[Voice/Integration with Bell|Voice Integration]] |
-| `hype.rs` | When/what to say: line packs per personality (hype, bro, coach, butler, chill, kawaii, **prime**) |
+| `hype.rs` | When/what to say: line packs per personality (hype, bro, coach, butler, chill, kawaii, **prime**, **allmight**) |
 | `activity.rs` | Focused window → category (code, browse, video, social…) |
 | `media.rs` / `spotify.rs` | Now playing (Windows media session / window title) |
 | `lyrics.rs` | LRCLIB synced lyrics for lip-sync |
@@ -36,8 +37,8 @@ Back to [[00 Home]] · Code: `companion/` · Rust, no Electron, ~50 MB idle
 
 | Pref | Values |
 |---|---|
-| `personality` | `prime` (current), hype, bro, coach, butler, chill, kawaii |
-| `voice_name` | `rvc:<voice>` (current `rvc:prime`) or a Kokoro id (`am_onyx`…) |
+| `personality` | `modi` (current), allmight, prime, hype, bro, coach, butler, chill, kawaii |
+| `voice_name` | `rvc:<voice>` (current `rvc:modi`) or a Kokoro id (`am_onyx`…) |
 | `voice` / `voice_style` | speak pet lines on/off · `commanding`/`natural` (Kokoro only) |
 | `wake` | Hey Bell listener on/off |
 | `focus_block` | sites minimised in focus mode |
@@ -53,3 +54,13 @@ Change live: `POST localhost:7777/api/prefs {"personality":"prime"}`.
 5. Build ([[Build and Flash]]), test, note it here.
 
 Related: [[Overlay and App]] · [[Ports and APIs]]
+
+## Added 2026-12-04
+
+| File | What |
+|---|---|
+| `chars.rs` | Character faces on the notch (All Might, Prime helmet, Modi caricature): colour vector art, blink/gaze/talk/joy. `cargo test render_previews` writes `.scratch/char_*.png` to eyeball them |
+| `robot_media.rs` | Images / GIFs / videos on the robot: upload → ffmpeg (320×240, 8 fps, max 60 s, JPEG quality stepped until every frame ≤ 38 KB) → stream to `/api/frame`. API `/api/media`, `/upload?name=`, `/play`, `/stop`, `DELETE /api/media/<id>`. Files in `%APPDATA%\deskpet\media\<id>\` |
+
+Robot state payload now carries `persona` and `talk`; the loop ticks every 250 ms while the voice plays.
+Picking a robot screen (app, voice command, `/pet/api/view`) stops a media stream first.

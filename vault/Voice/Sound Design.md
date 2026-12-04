@@ -25,6 +25,7 @@ Rubber Band `time_stretch(..., pitch_shift, preserve_formants=False)`: lowers pi
 | `commander` | big leader | comb 4.2 ms (light metal), chest shelf +4.5, 110 Hz weight, 2.4k presence, comp 4:1, short hall |
 | **`prime`** | titan noble machine | **sub-octave layer** (−12 st, low-passed at 900 Hz, 22%), **two metal combs** (3.1 ms/0.42 fb + 7.3 ms), **grit** (tanh, 25% parallel), chest +5 @140, weight @90, −2.5 dB @450, metal edge @1.8k, presence +2.5 @2.8k, −4 dB above 8.5k, chorus (width), comp 4.5:1, wide hall 0.55 |
 | `robot` | obviously robotic | strong comb + 55 Hz ring-mod |
+| **`hero`** | booming **human** hero (All Might) | **no metal**. Parallel drive (tanh 2.6, 22%) for shout energy, chest +4 @160, weight @120, −2 dB @500, belt ring +1.5 @1.4k, projection +3 @3.2k, −3 dB above 9k, comp 5:1 (2 ms attack, always loud), short arena slap (room 0.25, wet 0.11) |
 
 All presets end with gain, a limiter at −1 dB, a 0.25 s tail pad, and normalise to 0.95.
 
@@ -40,6 +41,10 @@ All presets end with gain, a limiter at −1 dB, a 0.25 s tail pad, and normalis
 | Slower, heavier | `kokoro_speed` 0.86 → 0.8, `sentence_gap` 0.4 |
 
 Changing `fx.py` needs a server restart (kill `python server.py`; Bell restarts it). Changing `voice.json` doesn't, and the disk cache is keyed on settings, so old renders aren't reused.
+
+## Robot vs human voices
+
+Robot characters (Prime) get size from `body_shift` −3…−5 plus metal combs. Human characters (All Might) must **skip combs, ring-mod and the sub-octave layer**: they make a person sound like a machine. Use `body_shift` 0…−1.5 and get the "big" feel from EQ, drive and compression (`hero`).
 
 ## Adding a preset
 

@@ -52,6 +52,12 @@ copy <path>\added_IVF*_myvoice_v2.index voices\myvoice\
 - `voice.json` is optional. Any key from `config.py` works (lowercase). Extra keys: `label`, `description`.
 - Editing `voice.json` takes effect on the next request (the server watches its mtime). No restart needed.
 
+## Non-English voices
+
+- Kokoro is English only. For Hindi use `"tts_engine": "edge", "edge_voice": "hi-IN-MadhurNeural"` (reads Devanagari + English words). Example: [[Voices/Modi|Modi]].
+- Tune with a line in that language: `tune.py <name> --text "<line>"`. The default English line gives wrong numbers.
+- Write the persona's fixed lines in that script. Bell's speech filter keeps Devanagari and splits on `।`. Other scripts need adding to the filter in `voice.rs` `speak_with`.
+
 ## Choosing the base voice for a new model
 
 Run [[Tuning and Measurements|audition.py]] with the new voice:

@@ -33,6 +33,23 @@ The first crack metric (> 1.5 st, no erosion) mostly counted 1-frame timing jitt
 6. **Speed (RTX 4050):** warm RVC ≈0.1–0.4× real time; Kokoro ≈1.7 s per sentence on CPU (largest fixed cost); body+FX ≈0.4 s.
 7. **GPU memory:** RVC ≈0.65 GB. With Ollama 7B (4.2 GB) + whisper, the card is ~5.8/6.1 GB and RVC slows to ~6 s per sentence. Mitigated by the disk cache + pre-render.
 
+## Crack fixes (All Might, 2026-12-02)
+
+Grid: fp16/fp32 × f0_clean × range-limit × index 0.75/0.5 × protect 0.5/0.33. 4 hype lines, 2 runs each.
+New local metrics (they still work when pitch is deliberately reshaped):
+
+| Metric | Meaning |
+|---|---|
+| `jump%` | output frame-to-frame pitch jumps > 2 st that the input doesn't have |
+| `flick/s` | extra voiced↔unvoiced flips per second vs input (= crackle) |
+
+Results:
+- **fp32**: roughness 0.118–0.123 vs 0.124–0.133 on fp16. Consistent, less buzz. Now the global default (`RVC_FP32`).
+- **f0_clean**: flicker drops about 0.4/s. Kept on for All Might.
+- Range limit (±7 st): no clear gain. Off.
+- `jump%` sits at about 8% in **every** cell, so the leftover cracks are the model, not the settings. Fix = retrain with more data.
+- Best cell: fp32 + clean + index 0.5 + protect 0.5 (oct 0.33%).
+
 ## Base voice pitch table (median Hz)
 
 | Voice | Hz | | Voice | Hz |

@@ -1,6 +1,6 @@
 ---
 tags: [ops, runbook]
-updated: 2026-12-02
+updated: 2026-12-03
 ---
 
 # Run Bell
@@ -35,3 +35,8 @@ nvidia-smi                            # GPU memory
 ## Stop
 
 `taskkill /F /IM bell.exe` (the RVC server keeps running; kill `python.exe … server.py` if needed).
+
+## Autostart (installed 2026-12-03)
+
+`bell.exe --install` writes HKCU `...\CurrentVersion\Run\Bell` = `"...\bell.exe" --host 192.168.137.243 --name Arpit`. Remove with `bell.exe --uninstall`. Bell then starts Kokoro, whisper and the RVC voice server itself.
+If Bell isn't running, the voice server isn't either, and any Hindi line falls back to Kokoro.

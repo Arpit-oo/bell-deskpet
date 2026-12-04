@@ -25,7 +25,7 @@ Repo: `C:\code\bell` (GitHub `Arpit-oo/bell-deskpet`) · Owner: Arpit
 
 - Planner/app: `http://localhost:7777` · Robot: `http://192.168.137.x` (hotspot) · Voice server: `:8180` · Kokoro: `:8179` · Whisper: `:8178` · Ollama: `:11434`
 - Data: `%APPDATA%\deskpet\data.json` · Log: `%TEMP%\deskpet-companion.log`
-- Current persona: **Prime** · Current voice: **`rvc:prime`** · Talk: **hold Alt+Space** or "Hey Bell"
+- Current persona: **Modi** · Current voice: **`rvc:modi`** (All Might, Prime available) · Brain: qwen2.5:1.5b + `commands.rs` · Talk: **hold Alt+Space** or "Hey Bell"
 
 ## For Claude (next session)
 

@@ -1,6 +1,6 @@
 ---
 tags: [ops, troubleshooting]
-updated: 2026-12-02
+updated: 2026-12-04
 ---
 
 # Troubleshooting
@@ -17,6 +17,8 @@ Back to [[00 Home]]
 | Bell answers in the app but is silent | muted | Say "Hey Bell, you can talk" or untick Mute in the menu |
 | Voice is Kokoro, not the trained voice | RVC server down/warming | `curl localhost:8180/health`; read `voice-rvc/server.log` |
 | Trained voice slow (5 s+) | GPU memory full (Ollama + whisper + RVC) | Fixed lines are cached; otherwise `DEVICE=cpu`, or unload Ollama |
+| Spotify / other audio crackles or laptop stutters while Bell speaks | Helper servers (Kokoro ONNX, RVC torch, whisper, Ollama) took every core at normal priority | Fixed 2026-12-04: all helpers start BELOW_NORMAL with 4 threads (`voice.rs` `hidden()`, `BELL_THREADS`, Ollama `num_thread`). Measured Kokoro 48% -> 24% of CPU, same speed |
+| Robot frozen on a picture | Bell closed mid-media | Robot leaves media mode after 6 s with no frame (stills are resent every 3 s) |
 | First AI answer ~15 s | Ollama loading the model | Normal after boot or idle unload |
 | Voice glitches / octave jumps | Pitch outside model range | `python tune.py <voice>` ([[Voice/Tuning and Measurements|Tuning]]) |
 | Alt+Space does nothing | Another app owns it | Bell uses Ctrl+Alt+Space; check log for `push-to-talk on` |

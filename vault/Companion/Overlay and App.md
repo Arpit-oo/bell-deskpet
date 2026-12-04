@@ -1,6 +1,6 @@
 ---
 tags: [companion, ui]
-updated: 2026-12-02
+updated: 2026-12-04
 ---
 
 # Overlay and App
@@ -27,3 +27,37 @@ Pages: Today (plan, "Plan my day"), Tasks (dump a list, Notepad inbox), **Ask Be
 Style: dark/monochrome, Plus Jakarta Sans. Single embedded HTML file; `$` = querySelector.
 
 Related: [[Ports and APIs]]
+
+## Hindi text (2026-12-03)
+
+- **Notch:** Segoe UI has no Devanagari and `fontdue` can't shape it, so text showed as squares. Lines with Devanagari are now shaped with **rustybuzz** and drawn with **Nirmala UI** (`Nirmala.ttc`, bold face if present) in `overlay.rs` (`HiFont`). Latin-only lines still use Segoe UI.
+- **App (WebView):** font stack includes `"Nirmala UI"`.
+- **Robot screen:** the ESP32 font is ASCII-only, so `hindi::for_robot` transliterates ("दोस्त, Claude को देखिए!" → "dost, Claude ko dekhie!").
+
+## Character faces (2026-12-04)
+
+With a character persona (allmight / prime / modi) the notch draws that character instead of the eyes (`chars.rs`, called from `Face::draw`). Mouth/vents move while `voice::is_speaking()`. Persona reaches the overlay through `Overlay::set_persona` (feed).
+
+## Show on the robot (app)
+
+Robot tab → **Show on the robot**: upload an image, GIF or video (first 60 s), list with Show / Stop / Delete, **Back to face**.
+
+## Face styles (2026-12-04)
+
+| Style | Notch + robot |
+|---|---|
+| Character | full portrait (`chars::draw`) |
+| Themed eyes | original eyes + features: Prime helmet/antennas/faceplate, All Might V-bangs/side hair/grin, Modi hair/glasses/beard (`chars::themed_back` drawn with DestinationOver after the eyes so lid cut-outs can't erase it, `themed_front`, `themed_tint`, `themed_brow`) |
+| Vanilla | plain eyes |
+
+Right-click menu → **Face**: the 3 styles (checked = current), **Robot eye colour**, **Play animation on robot**. App Robot tab has the same. Pref `face_style`. Preview PNGs: `cargo test render_previews` → `.scratch/themed_*.png`.
+
+### Themed eyes v2 (2026-12-04)
+
+- Features are built around the eyes' real position each frame (`chars::EyeGeo`: centres, un-blinked sizes), so helmet / hair / glasses move with gaze and bounce. Robot uses `Eyes::geo()` (last frame's).
+- Eyes shrink per character so the face shows (`themed_eye_scale`: All Might 0.72, Modi 0.88, Prime 0.92).
+- All Might: inverted-triangle face (chin = one point), deep dark sockets, crescent grin (curve-built, jaw drops while talking), tooth shine every ~4 s.
+- Prime: eyes sit in a dark visor sized from the eyes; scan sweep every 5 s (fast while talking).
+- Modi: glasses sized to each eye, temples to the ears, glint every ~5 s; drooping moustache with grey edge; lips arc / open.
+- Full portraits: head sways with gaze, bobs while talking.
+- Previews: `cargo test render_previews` → `.scratch/themed_*.png` and `themed_*_look.png` (gaze right + talking).

@@ -25,7 +25,9 @@ Code: `C:\code\bell\voice-rvc\` · Server: `http://127.0.0.1:8180` · Python 3.1
 
 ## Voices
 
-- [[Voices/Prime|Prime]]: Arpit's voice as a giant noble robot leader (default)
+- [[Voices/Modi|Modi]]: Hindi orator, edge hi-IN-Madhur base, speaks Devanagari (**current**)
+- [[Voices/All Might|All Might]]: booming fearless hero, `hero` FX, am_fenrir base
+- [[Voices/Prime|Prime]]: Arpit's voice as a giant noble robot leader
 - New voice? Copy [[Templates/Voice Card]] into `Voices/`.
 
 ## One-line summary

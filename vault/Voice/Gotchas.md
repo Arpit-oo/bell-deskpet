@@ -1,6 +1,6 @@
 ---
 tags: [voice, gotchas]
-updated: 2026-12-02
+updated: 2026-12-03
 ---
 
 # Gotchas
@@ -17,6 +17,8 @@ Back to [[Voice Home]]
 - **Rewrites "trained" → "added"** inside index paths. `RVCEngine` refuses index names containing "trained".
 - Downloads HuBERT/RMVPE into the package folder on first run (~180 s once).
 - Output is int16; we convert to float32.
+- Prints `is_half:True` at startup even with `RVC_FP32` on. We flip `config.is_half` **after** that print, before the model loads. Check with `next(net_g.parameters()).dtype`.
+- The server disk-cache key must include every setting that changes audio. New knobs go into `_cache_path` in `server.py`, or old renders replay.
 
 ## GPU
 
@@ -39,3 +41,15 @@ Back to [[Voice Home]]
 ## Content rule
 
 The Prime persona and speeches are **original writing** in a noble-robot-leader style. Don't paste real movie monologues or the actor's voice in. Train only on voices with consent.
+
+**Exception: All Might** (2026-12-02). Arpit supplied a third-party character RVC model for a personal fan project. The persona uses his short show catchphrases (Arpit's call) plus original lines. The weights stay git-ignored. Never commit, share or publish them, or audio made with them.
+
+## Hindi / non-Latin text
+
+- `speak_with` used to keep only `is_alphanumeric()` characters. That **drops the virama ् and nukta ़**, so "मित्रों" became "मितरों". The whole Devanagari block is now allowed, and `।` ends a sentence.
+- Kokoro fallback: Devanagari text goes to `hm_omega` with `lang="hi"` (`voice.rs` `kokoro_wav` + `tts/tts_server.py` lang map `a/b/h`).
+- The 1.5b LLM writes garbage Hindi, so free chat for Hindi personas is prompted in English.
+
+## Rust ↔ server
+
+- After editing `fx.py`, a voice server that's already running still has the old preset list. New presets fail with `prerender failed: Unknown FX preset`. Kill `python server.py`; Bell restarts it.
