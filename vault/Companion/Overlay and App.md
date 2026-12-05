@@ -1,6 +1,6 @@
 ---
 tags: [companion, ui]
-updated: 2026-12-04
+updated: 2026-12-05
 ---
 
 # Overlay and App
@@ -50,7 +50,7 @@ Robot tab → **Show on the robot**: upload an image, GIF or video (first 60 s),
 | Themed eyes | original eyes + features: Prime helmet/antennas/faceplate, All Might V-bangs/side hair/grin, Modi hair/glasses/beard (`chars::themed_back` drawn with DestinationOver after the eyes so lid cut-outs can't erase it, `themed_front`, `themed_tint`, `themed_brow`) |
 | Vanilla | plain eyes |
 
-Right-click menu → **Face**: the 3 styles (checked = current), **Robot eye colour**, **Play animation on robot**. App Robot tab has the same. Pref `face_style`. Preview PNGs: `cargo test render_previews` → `.scratch/themed_*.png`.
+Right-click menu → **Say a dialogue** (character lines, see [[Talking to Bell#Dialogues (2026-12-05)]]). **Face**: the 3 styles (checked = current), **Robot eye colour**, **Play animation on robot**. App Robot tab has the same. Pref `face_style`. Preview PNGs: `cargo test render_previews` → `.scratch/themed_*.png`.
 
 ### Themed eyes v2 (2026-12-04)
 
@@ -58,6 +58,6 @@ Right-click menu → **Face**: the 3 styles (checked = current), **Robot eye col
 - Eyes shrink per character so the face shows (`themed_eye_scale`: All Might 0.72, Modi 0.88, Prime 0.92).
 - All Might: inverted-triangle face (chin = one point), deep dark sockets, crescent grin (curve-built, jaw drops while talking), tooth shine every ~4 s.
 - Prime: eyes sit in a dark visor sized from the eyes; scan sweep every 5 s (fast while talking).
-- Modi: glasses sized to each eye, temples to the ears, glint every ~5 s; drooping moustache with grey edge; lips arc / open.
+- Modi (refined 2026-12-05): smooth Catmull-Rom shapes (`Pen::blob` / `Pen::stroke`), swept-back hair cap + sideburns into a trimmed beard (`modi_hair`) with a grey rim for depth, skin ears between them, combed strands and beard flow lines. Head lags the eyes and drifts slightly (`modi_head`: parallax), chin drops while talking. Browline glasses (orange, 2026-12-05): heavy top bar, fine lower rim, arched bridge, soft glint every ~5 s. Moustache tips lift with a smile / speech; mouth opens with teeth and tongue.
 - Full portraits: head sways with gaze, bobs while talking.
 - Previews: `cargo test render_previews` → `.scratch/themed_*.png` and `themed_*_look.png` (gaze right + talking).

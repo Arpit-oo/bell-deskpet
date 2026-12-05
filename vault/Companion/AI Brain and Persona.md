@@ -1,6 +1,6 @@
 ---
 tags: [companion, ai, persona]
-updated: 2026-12-04
+updated: 2026-12-05
 ---
 
 # AI Brain and Persona
@@ -100,3 +100,7 @@ Related: [[Talking to Bell]]
 - Packs and hype lines were rewritten so most don't open with मित्रों.
 - The prompt forbids invented history ("you stopped using your phone in 2019") and off-topic screen talk.
 - Tests: `modi_no_mitron_loop`, `tidy_replies`, `review_regressions`.
+
+## Dialogues (2026-12-05)
+
+`Pack.dialogues`: 10 per character, said on demand. See [[Talking to Bell#Dialogues (2026-12-05)]]. Parsing: `prime::dialogue_request` (runs before the speech/quote triggers in `quick`).

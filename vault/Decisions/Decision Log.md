@@ -11,6 +11,11 @@ Back to [[00 Home]] · Newest first. Add a line for every choice someone might l
 |---|---|---|
 | 2026-12-04 | Voice helpers BELOW_NORMAL priority, 4 threads | They starved the Windows audio engine (static over Spotify) |
 | 2026-12-04 | Modi: no forced "Mitron"; opener kept at most every 4th line (`prime::vary_opener`) | Forced prefix + history copying = "mitron mitron" loop |
+| 2026-12-05 | Robot big payloads (media frames, album art) over raw TCP port 81, not HTTP; JPEG pushed as full-width strips | WebServer crashed on big bodies (boot loop); clone panel garbles small windows |
+| 2026-12-05 | Robot themed faces drawn after the eyes into black-only pixels; character faces follow the eyes' animations | Laugh / love cut black holes in Prime's helmet; character faces ignored anims |
+| 2026-12-05 | Dialogues: 10 signature lines per character, on demand (voice "dialogue 3", notch menu, app page) | Arpit wants Bell to speak its lines whenever he likes |
+| 2026-12-05 | Modi glasses orange; themed Modi redesign ported to the robot | Arpit's choice; notch and robot stay in step |
+| 2026-12-05 | Themed Modi redrawn with smooth spline shapes, parallax head, moving chin (notch only) | Arpit: face felt stiff (hard polygons moving rigidly with the eyes) |
 | 2026-12-04 | One robot POST path `device::post_async` (never under the shared lock) | Offline robot froze the app for 3 s per command |
 | 2026-12-04 | Robot media: one 11 KB buffer, 6 s frame timeout | Leak on bad first frame; frozen screen if Bell died |
 | 2026-12-02 | Obsidian vault in `vault/`, `Voice/` usable as its own vault | Fast orientation for future dev sessions and new voices |

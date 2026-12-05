@@ -1,6 +1,6 @@
 ---
 tags: [firmware, esp32]
-updated: 2026-12-04
+updated: 2026-12-05
 ---
 
 # Firmware
@@ -70,3 +70,21 @@ Scanline polygon fill (`Pen::poly`) handles concave outlines (hair).
 
 - One 11 KB JPEG buffer (frames are 10.5 KB max), taken only when free block >= 13 KB and freed on every stop, even after a bad first frame.
 - No frame for 6 s = leave media mode (Bell resends stills every 3 s), so a closed Bell never leaves the screen frozen.
+
+## Modi refresh (2026-12-05)
+
+Themed Modi ported from `chars.rs`: `Pen::blob` (Catmull-Rom fill, 4 samples/segment; `polyv` now takes up to 96 points) and `Pen::curve`; `modiCap` / `modiBeard` hair shapes, ears, combed strands, chin drops while talking, beard squashed below the mouth (`beardY`) to fit the 150 px canvas. Robot has no gaze input for themed parts, so no parallax (just the sway). **Orange glasses** (`rgb(255,126,20)`) in both character and themed styles. Flashed OTA to 192.168.137.206.
+
+## Animations on character faces (2026-12-05)
+
+- **Themed**: `drawThemedBack` now runs AFTER `eyes.draw` with `Pen.under = true`: fills only pixels that are still black (front-to-back order, like the notch's DestinationOver). Lid / happy cut-outs (laugh, love, shy) show the visor / skin behind instead of black holes, and the face uses this frame's eye position. `geo_.y` includes the eyes' `yOff`, so helmet / glasses / beard ride the laugh and nod bounce.
+- **Character**: `CharFace::draw(..., eyes.expr())` gets the eyes' state (`EyeExpr`: bounce, happy, scale, look, lid, wink, hearts, sparkles, stars, tears). Head bobs / scales / sways with it; `eyePair` does wink + ^ ^ happy eyes (All Might, Modi); Prime gets happy arc optics + a cyan energy ring on joy (it had no joy reaction before); `extras` adds floating hearts, twinkles, star eyes, tears for all three.
+- Firmware builds as C++11 aggregates: no default member values in `Pen` / `CharAnim` (brace-init zeroes the rest).
+
+## Media fixed (2026-12-05)
+
+- **Garbled picture**: this clone panel scrambles small address windows (the JPEG decoder's 16x16 tiles). `jpgToTft` now gathers each MCU row into a full-width strip and pushes 320 px wide, like everything else.
+- **Reboots**: the WebServer crashed reading big HTTP bodies (album art JSON ~8 KB, multipart frames) before any handler ran; the companion's art retry turned that into a boot loop. Big payloads now go over a raw TCP link on **port 81**: `[type][u32 LE len][bytes] -> 'K'/'E'`, type `J` = JPEG frame, `A` = album art (raw RGB565). Never send big bodies over HTTP to the robot.
+- Frame buffer + decode strip live in the idle 96 KB face sprite (no heap; stills up to 48 KB, companion sends stills <= 40 KB, video frames <= 10.5 KB). Video ~5 fps.
+- `/api/diag`: reset reason (4 = panic), heap, stack, `crash_phase` breadcrumb (RTC memory, see `PHASE()` in main.cpp) for finding crashes without serial (COM10 output is unreadable).
+- **Rotate** (app → Pet → Show on the robot → *Rotate*): `POST /api/media/rotate {"id"}` turns it 90° clockwise (`meta.rot`), re-renders the frames from the original with ffmpeg `transpose`, replays if it's showing.

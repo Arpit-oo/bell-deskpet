@@ -201,6 +201,48 @@ const MODI_SPEECHES: &[&str] = &[
      तो बोलिए मेरे साथ: मैं कर सकता हूँ! मैं करूँगा! धन्यवाद मित्रों!",
 ];
 
+// --- Dialogues: each character's signature lines, said on demand ("dialogue 3", menu, app).
+// Original writing in each character's style (All Might keeps a couple of show catchphrases, Arpit's call).
+
+const PRIME_DIALOGUES: &[(&str, &str)] = &[
+    ("Arrival", "Friend, I have crossed a great distance to stand beside you. Today, we work as one."),
+    ("Courage", "Courage is not the absence of doubt. It is moving forward while the doubt still speaks."),
+    ("Small hours", "Freedom is earned in the small hours, friend. The ones no one else sees you spend."),
+    ("Side by side", "Alone, we are strong. Together, we are unstoppable. Let us finish this, side by side."),
+    ("No retreat", "We do not retreat from a hard task. We study it. We face it. And we prevail."),
+    ("Leadership", "A leader is not measured by the battles he avoids, but by the ones he chooses to fight."),
+    ("The spark", "There is a spark in you, friend. I can see it. Do not let it go dark today."),
+    ("Recharge", "Rest is not defeat. Even the strongest warrior must recharge before the dawn."),
+    ("Promise", "Whatever stands before you, you will not face it alone. That is my promise."),
+    ("Transform", "Change is hard, friend. But change is what we were built for. Transform, and rise."),
+];
+
+const AM_DIALOGUES: &[(&str, &str)] = &[
+    ("I am here", "Fear not, young man! Why? Because I am here!"),
+    ("Smile", "When things look grim, young man, smile! A smile tells your fear that you are not afraid of it!"),
+    ("Plus Ultra", "Your limit today is only your starting line tomorrow! Go beyond! Plus Ultra!"),
+    ("Hero's work", "A true hero does the work even when no one is watching! Now, to your desk, young man!"),
+    ("Rise again", "Fall down seven times, rise up eight! That is the hero's way! Ha ha ha!"),
+    ("Never give up", "Every hero began as someone who simply refused to give up. That someone is you, young man!"),
+    ("Smash", "Distractions, beware! Detroit... SMASH! Ha ha ha!"),
+    ("Victory", "Ha ha ha! Another task defeated! Victory belongs to those who keep moving!"),
+    ("Symbol of hope", "Be the symbol of hope for your future self, young man! He is counting on you!"),
+    ("Rest up", "Even the symbol of peace must rest! Recharge, young man, and come back stronger!"),
+];
+
+const MODI_DIALOGUES: &[(&str, &str)] = &[
+    ("Mitron", "मित्रों! आज का दिन आपका है। बस शुरुआत कीजिए, बाकी सब अपने आप होगा!"),
+    ("Sankalp", "संकल्प लीजिए, और फिर पीछे मुड़कर मत देखिए। सिद्धि ज़रूर मिलेगी!"),
+    ("Mehnat", "मेहनत करने वालों की कभी हार नहीं होती, दोस्त। आज फिर साबित कीजिए!"),
+    ("Chai break", "एक कप चाय, पाँच मिनट आराम, और फिर दुगनी ताकत से काम!"),
+    ("Exam warrior", "परीक्षा से डरना नहीं, परीक्षा से लड़ना है! आप एक योद्धा हैं!"),
+    ("Aatmanirbhar", "अपनी सफलता के निर्माता आप खुद हैं। आत्मनिर्भर बनिए!"),
+    ("Phone down", "मित्रों, phone को आराम दीजिए, और दिमाग को काम दीजिए!"),
+    ("Bade sapne", "सपने बड़े रखिए, और हर दिन उनकी तरफ एक कदम बढ़ाइए!"),
+    ("Stretch", "स्वस्थ शरीर में ही स्वस्थ मन रहता है। उठिए, थोड़ा stretch कीजिए!"),
+    ("Dhanyavaad", "आपकी मेहनत देखकर मुझे बहुत गर्व होता है, दोस्त। धन्यवाद!"),
+];
+
 /// Fills {name}, capitalised at the start of a sentence ("friend. Hear me" -> "Friend. Hear me").
 pub fn fill_name(s: &str, name: &str) -> String {
     let mut out = String::new();
@@ -273,15 +315,16 @@ struct Pack {
     roll_out: &'static [&'static str],
     stand_down: &'static [&'static str],
     speeches: &'static [&'static str],
+    dialogues: &'static [(&'static str, &'static str)],
     nameless: &'static str, // stands in for {name} when no name is set
 }
 
-const PRIME: Pack = Pack { quotes: QUOTES, roll_out: ROLL_OUT, stand_down: STAND_DOWN, speeches: SPEECHES, nameless: "soldier" };
+const PRIME: Pack = Pack { quotes: QUOTES, roll_out: ROLL_OUT, stand_down: STAND_DOWN, speeches: SPEECHES, dialogues: PRIME_DIALOGUES, nameless: "soldier" };
 const ALL_MIGHT: Pack =
-    Pack { quotes: AM_QUOTES, roll_out: AM_ROLL_OUT, stand_down: AM_STAND_DOWN, speeches: AM_SPEECHES, nameless: "young man" };
+    Pack { quotes: AM_QUOTES, roll_out: AM_ROLL_OUT, stand_down: AM_STAND_DOWN, speeches: AM_SPEECHES, dialogues: AM_DIALOGUES, nameless: "young man" };
 
 const MODI: Pack =
-    Pack { quotes: MODI_QUOTES, roll_out: MODI_ROLL_OUT, stand_down: MODI_STAND_DOWN, speeches: MODI_SPEECHES, nameless: "मित्र" };
+    Pack { quotes: MODI_QUOTES, roll_out: MODI_ROLL_OUT, stand_down: MODI_STAND_DOWN, speeches: MODI_SPEECHES, dialogues: MODI_DIALOGUES, nameless: "मित्र" };
 
 /// Pack for prefs.personality. Every other persona keeps the Prime commands.
 fn pack(persona: &str) -> &'static Pack {
@@ -297,7 +340,64 @@ fn pack(persona: &str) -> &'static Pack {
 pub fn all_lines(name: &str, persona: &str) -> Vec<String> {
     let p = pack(persona);
     let name = address(persona, name);
-    [p.quotes, p.roll_out, p.stand_down, p.speeches].iter().flat_map(|l| l.iter()).map(|s| fill_name(s, &name)).collect()
+    [p.quotes, p.roll_out, p.stand_down, p.speeches]
+        .iter()
+        .flat_map(|l| l.iter())
+        .chain(p.dialogues.iter().map(|(_, l)| l))
+        .map(|s| fill_name(s, &name))
+        .collect()
+}
+
+/// Titles of the persona's dialogues, in order (menu / app list; number = index + 1).
+pub fn dialogue_titles(persona: &str) -> Vec<&'static str> {
+    pack(persona).dialogues.iter().map(|(t, _)| *t).collect()
+}
+
+static NEXT_DIALOGUE: AtomicUsize = AtomicUsize::new(0);
+
+/// Dialogue `n` (1-based) of the persona, or the next one in turn for None.
+/// Err = a reply for a number that doesn't exist.
+pub fn dialogue(persona: &str, name: &str, n: Option<usize>) -> Result<String, String> {
+    let d = pack(persona).dialogues;
+    let i = match n {
+        Some(n) if (1..=d.len()).contains(&n) => n - 1,
+        Some(_) => {
+            return Err(match persona {
+                "modi" => format!("मित्र, मेरे पास {} dialogues हैं। एक से {} तक कोई भी number बोलिए।", d.len(), d.len()),
+                _ => format!("I have {} dialogues. Pick a number from 1 to {}.", d.len(), d.len()),
+            })
+        }
+        None => NEXT_DIALOGUE.fetch_add(1, Ordering::Relaxed) % d.len(),
+    };
+    Ok(fill_name(d[i].1, &address(persona, name)))
+}
+
+/// "dialogue 3", "say dialogue number three", "dialogue bolo", "say your line" ->
+/// Some(Some(3)) / Some(None) for "next one"; None when it isn't a dialogue request.
+fn dialogue_request(t: &str) -> Option<Option<usize>> {
+    let asks = has_any(t, &["dialogue", "dialog", "डायलॉग", "signature line", "catchphrase", "catch phrase", "say your line", "say a line",
+                            "your famous line", "famous dialogue"]);
+    if !asks {
+        return None;
+    }
+    const WORDS: [&str; 20] = ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve",
+                               "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen", "twenty"];
+    for w in t.split_whitespace() {
+        let w = w.trim_start_matches('#');
+        if let Ok(n) = w.trim_end_matches(|c: char| c.is_alphabetic()).parse::<usize>() {
+            return Some(Some(n));
+        }
+        if let Some(i) = WORDS.iter().position(|x| *x == w) {
+            return Some(Some(i + 1));
+        }
+        if w == "first" {
+            return Some(Some(1));
+        }
+        if w == "last" {
+            return Some(Some(usize::MAX)); // resolved by the caller
+        }
+    }
+    Some(None)
 }
 
 static LAST: AtomicUsize = AtomicUsize::new(usize::MAX);
@@ -361,6 +461,21 @@ mod tests {
     }
 
     #[test]
+    fn dialogues() {
+        assert_eq!(dialogue_request(&norm("Say dialogue 3")), Some(Some(3)));
+        assert_eq!(dialogue_request(&norm("dialogue number five please")), Some(Some(5)));
+        assert_eq!(dialogue_request(&norm("dialogue bolo")), Some(None));
+        assert_eq!(dialogue_request(&norm("say your line")), Some(None));
+        assert_eq!(dialogue_request(&norm("add a task")), None);
+        for p in CHARACTERS {
+            assert_eq!(dialogue_titles(p).len(), 10);
+            assert!(dialogue(p, "Arpit", Some(1)).is_ok());
+            assert!(dialogue(p, "Arpit", Some(11)).is_err());
+        }
+        assert!(dialogue("modi", "", Some(4)).unwrap().contains("चाय"));
+    }
+
+    #[test]
     fn pairing() {
         assert_eq!(persona_after_voice("rvc:prime", "modi"), "prime");
         assert_eq!(persona_after_voice("am_onyx", "modi"), "hype");
@@ -412,6 +527,19 @@ pub fn quick(shared: &SharedRef, _tx: &Sender<AppEvent>, text: &str) -> Option<S
     let addr = address(&persona, &name);
     let fill = |s: &str| fill_name(s, &addr);
 
+    if has_any(&t, &["list dialogue", "list your dialogue", "what dialogues", "which dialogues", "dialogues do you have", "all dialogues", "all your dialogues"]) {
+        let titles = dialogue_titles(&persona);
+        let list = titles.iter().enumerate().map(|(i, t)| format!("{} {t}", i + 1)).collect::<Vec<_>>().join(", ");
+        return Some(match persona.as_str() {
+            "modi" => format!("मेरे dialogues: {list}। कोई भी number बोलिए!"),
+            _ => format!("My dialogues: {list}. Say a number!"),
+        });
+    }
+    if let Some(n) = dialogue_request(&t) {
+        let n = n.map(|n| if n == usize::MAX { dialogue_titles(&persona).len() } else { n });
+        gesture("nod");
+        return Some(dialogue(&persona, &name, n).unwrap_or_else(|e| e));
+    }
     if has_any(&t, &["roll out", "rollout", "let's roll", "lets roll", "mission start", "start the mission", "begin the mission", "move out",
                      "plus ultra", "go beyond"]) {
         shared.lock().ok()?.live.focus_until = crate::server::unix_now() + 25 * 60;

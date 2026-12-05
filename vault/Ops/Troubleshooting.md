@@ -24,3 +24,5 @@ Back to [[00 Home]]
 | Alt+Space does nothing | Another app owns it | Bell uses Ctrl+Alt+Space; check log for `push-to-talk on` |
 
 Logs: `%TEMP%\deskpet-companion.log` · `voice-rvc\server.log`
+
+- **Robot reboots / white flash then face** (2026-12-05): check `curl http://<robot>/api/diag` (`reset` 4 = crash, `crash_phase` = where). Big HTTP bodies crash its WebServer: send them over port 81 (see Firmware note).

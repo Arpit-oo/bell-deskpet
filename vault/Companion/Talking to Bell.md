@@ -1,6 +1,6 @@
 ---
 tags: [companion, voice-input]
-updated: 2026-12-03
+updated: 2026-12-05
 ---
 
 # Talking to Bell
@@ -83,3 +83,16 @@ Related: [[AI Brain and Persona]] · [[Voice/Integration with Bell|Voice Integra
 | do a rainbow / show stars / do a glitch / cry / wink / laugh / nod / yawn | robot animation |
 
 App: Robot tab → **Face** card (Character / Original, eye colour, every animation as a button).
+
+## Dialogues (2026-12-05)
+
+Each character has 10 signature dialogues (`prime.rs` `PRIME_DIALOGUES` / `AM_DIALOGUES` / `MODI_DIALOGUES`, title + line, original writing). Say them whenever:
+
+| Way | What |
+|---|---|
+| Voice / chat | "dialogue 3", "say dialogue number five", "dialogue bolo", "say your line" (next in turn), "first/last dialogue", "list dialogues" |
+| Notch right-click | **Say a dialogue** → Next dialogue / numbered list |
+| App | **Dialogues** page: a button per line + Next |
+| API | `GET /api/ai/dialogues`, `POST /api/ai/dialogue {"n": 3}` (0 = next) |
+
+All go through `ai::say_dialogue` (bubble when the voice starts, robot nods). Dialogues are pre-rendered with the other fixed lines, so they play instantly.
