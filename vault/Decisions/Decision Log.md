@@ -1,6 +1,6 @@
 ---
 tags: [decisions]
-updated: 2026-12-04
+updated: 2026-12-06
 ---
 
 # Decision Log
@@ -9,6 +9,14 @@ Back to [[00 Home]] · Newest first. Add a line for every choice someone might l
 
 | Date | Decision | Why |
 |---|---|---|
+| 2026-12-06 | Notch docks to any edge or floats; bottom/right are mirrors of the top/side layouts | One drawing path per layout, face and text stay upright |
+| 2026-12-06 | Quit uses TerminateProcess (`win::hard_exit`) | `process::exit` hung in DLL teardown and left a frozen notch |
+| 2026-12-06 | Cat and Dog are themed eyes only, no portrait | Arpit: "just face is fine"; keeps the eyes' animations |
+| 2026-12-06 | Meow / bark are synthesized, not sound files | No licensing, no assets, same as the other chimes |
+| 2026-12-06 | Robot colour animations (rainbow, starry, glitch) every 8-15 min, not in the 9-22 s idle pool | Eye colour seemed to change constantly |
+| 2026-12-06 | Uninstalled Nahimic and blocked its device IDs | Its APO crashed audiodg (Spotify static); Arpit asked to delete it |
+| 2026-12-05 | All Bell sound through one cpal output stream (`audio_out.rs`), not PlaySoundW | audiodg crashes in NahimicAPO4.dll left Spotify on static; fewer stream set-ups, own resampling, auto-reopen |
+| 2026-12-05 | Persona check-in every 30-40 min, always spoken | Arpit wanted Bell to push him to work in every state, not only greet |
 | 2026-12-04 | Voice helpers BELOW_NORMAL priority, 4 threads | They starved the Windows audio engine (static over Spotify) |
 | 2026-12-04 | Modi: no forced "Mitron"; opener kept at most every 4th line (`prime::vary_opener`) | Forced prefix + history copying = "mitron mitron" loop |
 | 2026-12-05 | Robot big payloads (media frames, album art) over raw TCP port 81, not HTTP; JPEG pushed as full-width strips | WebServer crashed on big bodies (boot loop); clone panel garbles small windows |

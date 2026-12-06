@@ -1,6 +1,6 @@
 ---
 tags: [companion, rust]
-updated: 2026-12-04
+updated: 2026-12-06
 ---
 
 # Companion (bell.exe)
@@ -22,6 +22,7 @@ Back to [[00 Home]] · Code: `companion/` · Rust, no Electron, ~50 MB idle
 | `prime.rs` | Instant commands (roll out, motivate, speech, stand down), one line pack per persona (Prime, All Might) |
 | `wake.rs` | Always-on "Hey Bell", Alt+Space push-to-talk, follow-ups. See [[Talking to Bell]] |
 | `voice.rs` | Speech-to-text (whisper) and voice out (RVC → Kokoro → Piper), `speak_with` sync. See [[Voice/Integration with Bell|Voice Integration]] |
+| `audio_out.rs` | The one output stream for all Bell sound (blips + voice): resamples to the device rate, closes after 45 s quiet, reopens after device change / audio engine restart |
 | `hype.rs` | When/what to say: line packs per personality (hype, bro, coach, butler, chill, kawaii, **prime**, **allmight**) |
 | `activity.rs` | Focused window → category (code, browse, video, social…) |
 | `media.rs` / `spotify.rs` | Now playing (Windows media session / window title) |
@@ -30,14 +31,14 @@ Back to [[00 Home]] · Code: `companion/` · Rust, no Electron, ~50 MB idle
 | `device.rs` | HTTP link to the robot, ARP rediscovery of its IP |
 | `planner.rs` | "What fits today" from tasks + free time |
 | `store.rs` | `data.json`: tasks, reminders, habits, notes, prefs, stats |
-| `sound.rs` | Synth chimes (Blip, Chime, Start…) and WAV playback |
+| `sound.rs` | Synth chimes (Blip, Chime, Start…), synthesized **Meow / Bark** (formant-shaped harmonics, `voiced()`), WAV playback. `cargo test write_pet_sounds -- --ignored` → `.scratch/meow.wav`, `bark.wav` |
 | `win.rs` | Small Win32 wrappers |
 
 ## Prefs that matter (`store.rs` → `data.json`)
 
 | Pref | Values |
 |---|---|
-| `personality` | `modi` (current), allmight, prime, hype, bro, coach, butler, chill, kawaii |
+| `personality` | `modi` (current), allmight, prime, hype, bro, coach, butler, chill, kawaii, **cat**, **dog** |
 | `voice_name` | `rvc:<voice>` (current `rvc:modi`) or a Kokoro id (`am_onyx`…) |
 | `voice` / `voice_style` | speak pet lines on/off · `commanding`/`natural` (Kokoro only) |
 | `wake` | Hey Bell listener on/off |

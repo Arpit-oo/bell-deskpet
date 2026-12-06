@@ -174,8 +174,10 @@ static void renderTop(uint32_t now) {
   } else if (view == View::Focus) {
     drawFocusView(top, brain, now);
   } else {
-    const bool themed = g_faceStyle == 1 && g_char != Character::None;
-    if (g_faceStyle == 0 && g_char != Character::None) {
+    // Pets (cat, dog) have no portrait: the "character" style shows them as themed eyes.
+    const bool portrait = g_faceStyle == 0 && g_char != Character::None && hasPortrait(g_char);
+    const bool themed = !portrait && g_faceStyle != 2 && g_char != Character::None;
+    if (portrait) {
       PHASE(7);
       g_charFace.draw(top, g_char, EYES_W / 2, static_cast<int>(82 - 4 * e), 0.88f, brain.currentMood(), now, eyes.expr());
     } else {

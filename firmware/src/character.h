@@ -10,9 +10,11 @@
 #include "eyes.h"
 #include "mood.h"
 
-enum class Character : uint8_t { None, AllMight, Prime, Modi };
+enum class Character : uint8_t { None, AllMight, Prime, Modi, Cat, Dog };
 
 Character characterFromPersona(const String &p);
+// Cat and Dog have no portrait: the "character" style shows them as themed eyes.
+inline bool hasPortrait(Character c) { return c != Character::Cat && c != Character::Dog; }
 
 struct CharAnim {
   uint32_t now;
@@ -25,6 +27,7 @@ struct CharAnim {
   float happy;     // squint-smile eyes (members left out of {...} are 0)
   float wink;      // right eye closed
   float hearts, sparkles, stars, tears;
+  float sad;  // 0..1 (pets: ears droop)
 };
 
 void drawCharacter(TFT_eSprite &s, Character c, int cx, int cy, float k, const CharAnim &a);

@@ -106,6 +106,7 @@ class Brain {
   uint32_t tempUntil_ = 0;
   uint32_t nextQuirk_ = 0;
   uint32_t nextAnim_ = 0;
+  uint32_t nextColorAnim_ = 0;  // rainbow / starry / glitch: rare, they recolour the eyes
   uint32_t nextOfflineHype_ = 0;
 
   ClaudeState claude_ = ClaudeState::None;

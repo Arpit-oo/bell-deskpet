@@ -371,6 +371,12 @@ fn handle(mut req: Request, shared: &SharedRef, tx: &Sender<AppEvent>, proxy: &u
                         sh.store.prefs.voice_name = format!("rvc:{p}");
                         sh.store.prefs.voice = true;
                     }
+                } else if let Some(p) = body["personality"].as_str() {
+                    // A plain persona can't keep a character's trained voice (the main loop would
+                    // flip the persona straight back): switch to a fitting Kokoro voice.
+                    if body.get("voice_name").is_none() && crate::prime::persona_for_voice(&sh.store.prefs.voice_name).is_some() {
+                        sh.store.prefs.voice_name = crate::prime::default_voice(p).to_string();
+                    }
                 }
             }
             (Method::Post, "/api/focus") => {

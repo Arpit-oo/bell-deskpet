@@ -197,3 +197,13 @@ pub fn minimize_foreground() {
         }
     }
 }
+
+/// Ends the process now, skipping DLL teardown. `std::process::exit` once hung forever on
+/// Quit (audio / WebView DLLs deadlocked in their detach code) and left a frozen notch.
+pub fn hard_exit(code: u32) -> ! {
+    use windows_sys::Win32::System::Threading::{GetCurrentProcess, TerminateProcess};
+    unsafe {
+        TerminateProcess(GetCurrentProcess(), code);
+    }
+    std::process::exit(code as i32)
+}

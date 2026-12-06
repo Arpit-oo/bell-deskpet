@@ -17,6 +17,8 @@ pub enum Sound {
     Buzz,       // focus-mode warning
     Start,      // focus / pomodoro start
     Break,      // break time
+    Meow,       // Claude needs you (cat persona)
+    Bark,       // Claude needs you (dog persona)
 }
 
 const RATE: u32 = 22_050;
@@ -51,6 +53,7 @@ fn notes(s: Sound) -> Vec<Note> {
             (784.0, 0.10, 0.14, 0.26, true),
             (1046.5, 0.20, 0.40, 0.26, true),
         ],
+        Sound::Meow | Sound::Bark => vec![], // synthesized as voices, see meow() / bark()
         Sound::Break => vec![
             (1046.5, 0.0, 0.25, 0.24, true),
             (784.0, 0.16, 0.25, 0.24, true),
@@ -59,7 +62,85 @@ fn notes(s: Sound) -> Vec<Note> {
     }
 }
 
+/// Formant-shaped harmonic voice: f0(t), formants (F1, F2)(t) and amplitude(t) over `dur` s.
+/// Additive synthesis, each harmonic weighted by how close it sits to the two formants.
+fn voiced(dur: f32, f0: impl Fn(f32) -> f32, formants: impl Fn(f32) -> (f32, f32), amp: impl Fn(f32) -> f32, breath: f32) -> Vec<f32> {
+    let n = (dur * RATE as f32) as usize;
+    let mut out = vec![0f32; n];
+    let mut phase = 0f32;
+    let mut noise = 0x1234_5678u32;
+    for (i, o) in out.iter_mut().enumerate() {
+        let t = i as f32 / n as f32; // 0..1 through the sound
+        let f = f0(t);
+        phase += 2.0 * PI * f / RATE as f32;
+        let (f1, f2) = formants(t);
+        let mut v = 0.0;
+        for h in 1..=24 {
+            let fh = f * h as f32;
+            if fh > 6000.0 {
+                break;
+            }
+            let res = |fc: f32, bw: f32| 1.0 / (1.0 + ((fh - fc) / bw).powi(2));
+            let w = 0.25 + res(f1, 160.0) + 0.7 * res(f2, 260.0);
+            v += w / h as f32 * (phase * h as f32).sin();
+        }
+        noise ^= noise << 13;
+        noise ^= noise >> 17;
+        noise ^= noise << 5;
+        let nz = (noise as f32 / u32::MAX as f32) * 2.0 - 1.0;
+        *o = (v * 0.32 + nz * breath) * amp(t);
+    }
+    out
+}
+
+/// "Mee-ow": pitch rises then falls, the vowel opens from ee to ah to oo.
+fn meow() -> Vec<f32> {
+    let lerp = |a: f32, b: f32, t: f32| a + (b - a) * t.clamp(0.0, 1.0);
+    let mut v = voiced(
+        0.78,
+        |t| {
+            let base = if t < 0.3 { lerp(560.0, 820.0, t / 0.3) } else { lerp(820.0, 470.0, (t - 0.3) / 0.7) };
+            base * (1.0 + 0.012 * (t * 60.0).sin())
+        },
+        |t| {
+            if t < 0.35 {
+                (lerp(420.0, 1000.0, t / 0.35), lerp(2300.0, 1600.0, t / 0.35))
+            } else {
+                (lerp(1000.0, 520.0, (t - 0.35) / 0.65), lerp(1600.0, 900.0, (t - 0.35) / 0.65))
+            }
+        },
+        |t| (t / 0.12).min(1.0).powf(1.5) * (1.0 - ((t - 0.75) / 0.25).clamp(0.0, 1.0)).powf(1.3),
+        0.02,
+    );
+    v.extend(std::iter::repeat_n(0.0, (0.05 * RATE as f32) as usize));
+    v
+}
+
+/// "Woof woof": two short barks, a noisy burst then a falling growl-y tone.
+fn bark() -> Vec<f32> {
+    let one = || {
+        voiced(
+            0.17,
+            |t| 430.0 - 190.0 * t.sqrt(),
+            |t| (800.0 - 200.0 * t, 1350.0 - 250.0 * t),
+            |t| (t / 0.06).min(1.0) * (1.0 - t).powf(1.6),
+            0.18,
+        )
+    };
+    let gap = |s: f32| std::iter::repeat_n(0.0f32, (s * RATE as f32) as usize);
+    let mut v: Vec<f32> = one();
+    v.extend(gap(0.11));
+    v.extend(one().into_iter().map(|x| x * 0.9));
+    v.extend(gap(0.05));
+    v
+}
+
 fn render(s: Sound) -> Vec<u8> {
+    match s {
+        Sound::Meow => return wav(&meow()),
+        Sound::Bark => return wav(&bark()),
+        _ => {}
+    }
     let ns = notes(s);
     let total = ns.iter().map(|n| n.1 + n.2).fold(0.0f32, f32::max) + 0.05;
     let len = (total * RATE as f32) as usize;
@@ -119,6 +200,8 @@ fn bank() -> &'static HashMap<Sound, Vec<u8>> {
             Sound::Buzz,
             Sound::Start,
             Sound::Break,
+            Sound::Meow,
+            Sound::Bark,
         ]
         .into_iter()
         .map(|s| (s, render(s)))
@@ -126,9 +209,15 @@ fn bank() -> &'static HashMap<Sound, Vec<u8>> {
     })
 }
 
-/// Plays asynchronously (a new sound cuts the previous one).
+/// Plays asynchronously (a new sound cuts the previous one). Goes through Bell's one
+/// shared output stream (`audio_out`); PlaySoundW only if that has no device.
 pub fn play(s: Sound) {
     if let Some(data) = bank().get(&s) {
+        if let Some((mono, rate)) = crate::audio_out::decode_wav(data) {
+            if crate::audio_out::play_fx(&mono, rate) {
+                return;
+            }
+        }
         // The buffer lives in a static, so it outlives the async playback.
         unsafe {
             PlaySoundW(data.as_ptr() as *const u16, std::ptr::null_mut(), SND_MEMORY | SND_ASYNC | SND_NODEFAULT);
@@ -141,10 +230,27 @@ pub fn speak(text: &str) {
     crate::voice::speak(text);
 }
 
-/// Plays a WAV file and waits for it to finish.
-pub fn play_wav_sync(path: &std::path::Path) {
+/// Plays a WAV file and waits for it to finish (or until `cancel()` says stop).
+pub fn play_wav_sync(path: &std::path::Path, cancel: &dyn Fn() -> bool) {
+    if let Ok(bytes) = std::fs::read(path) {
+        if crate::audio_out::play_voice_sync(&bytes, cancel) {
+            return;
+        }
+    }
     let w: Vec<u16> = path.as_os_str().to_string_lossy().encode_utf16().chain(Some(0)).collect();
     unsafe {
         PlaySoundW(w.as_ptr(), std::ptr::null_mut(), SND_FILENAME | SND_SYNC | SND_NODEFAULT);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    /// Writes .scratch/meow.wav and bark.wav to listen to: cargo test write_pet_sounds -- --ignored
+    #[test]
+    #[ignore = "writes .scratch/*.wav"]
+    fn write_pet_sounds() {
+        let out = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../.scratch");
+        std::fs::write(out.join("meow.wav"), super::wav(&super::meow())).unwrap();
+        std::fs::write(out.join("bark.wav"), super::wav(&super::bark())).unwrap();
     }
 }

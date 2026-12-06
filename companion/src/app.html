@@ -342,6 +342,7 @@ html.native ::-webkit-scrollbar-track{background:#000}
     <div class="card c6"><h2>Personality</h2><div class="seg" id="persona"></div>
       <div class="tog" style="margin-top:10px"><span>Laptop sounds</span><div class="switch" data-pref="sounds"></div></div>
       <div class="tog"><span>Speak lines out loud</span><div class="switch" data-pref="voice"></div></div>
+      <div class="tog" title="On: background pop-ups are spoken at most once every 20 minutes (silent bubble otherwise). Off: every pop-up is spoken. Check-ins, reminders and replies always speak."><span>Quiet pop-ups (speak one per 20 min)</span><div class="switch" data-pref="quiet_chatter"></div></div>
       <button class="sm" onclick="api('POST','/api/test-sound')">test sound</button></div>
   </div>
 </section>
@@ -350,7 +351,7 @@ html.native ::-webkit-scrollbar-track{background:#000}
 <div class="toast" id="toast"></div>
 <script>
 const $=s=>document.querySelector(s);let S=null;
-const PERS={prime:"Prime",allmight:"All Might",modi:"Modi",hype:"Hype",bro:"Bro",coach:"Coach",butler:"Butler",chill:"Chill",kawaii:"Kawaii"};
+const PERS={prime:"Prime",allmight:"All Might",modi:"Modi",hype:"Hype",bro:"Bro",coach:"Coach",butler:"Butler",chill:"Chill",kawaii:"Kawaii",cat:"Cat",dog:"Dog"};
 const CATC={code:"#7fe6ff",video:"#ff5a46",social:"#ff69b4",chat:"#a99cff",music:"#6ef0a0",game:"#ffa520",browse:"#5aaeff",other:"#7f8d99"};
 const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const dur=m=>m<60?m+"m":Math.floor(m/60)+"h "+String(m%60).padStart(2,"0")+"m";

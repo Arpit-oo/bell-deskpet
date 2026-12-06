@@ -285,6 +285,16 @@ pub fn persona_for_voice(voice: &str) -> Option<&'static str> {
     CHARACTERS.iter().find(|c| **c == v).copied()
 }
 
+/// Kokoro voice for a plain persona when it replaces a character's trained voice.
+pub fn default_voice(persona: &str) -> &'static str {
+    match persona {
+        "cat" | "kawaii" | "chill" => "af_heart",
+        "dog" => "am_puck",
+        "butler" => "bm_george",
+        _ => "am_onyx",
+    }
+}
+
 pub fn is_character(persona: &str) -> bool {
     CHARACTERS.contains(&persona)
 }
@@ -305,6 +315,8 @@ pub fn hello(persona: &str) -> &'static str {
         "prime" => "Hello, friend. I am ready.",
         "allmight" => "I am here! Hello, young man!",
         "modi" => "नमस्ते दोस्त!",
+        "cat" => "Meow. Hello, human.",
+        "dog" => "Woof! Hi hi hi!",
         _ => "Hi! Testing, one, two.",
     }
 }

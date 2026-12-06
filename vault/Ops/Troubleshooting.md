@@ -1,6 +1,6 @@
 ---
 tags: [ops, troubleshooting]
-updated: 2026-12-04
+updated: 2026-12-05
 ---
 
 # Troubleshooting
@@ -18,6 +18,7 @@ Back to [[00 Home]]
 | Voice is Kokoro, not the trained voice | RVC server down/warming | `curl localhost:8180/health`; read `voice-rvc/server.log` |
 | Trained voice slow (5 s+) | GPU memory full (Ollama + whisper + RVC) | Fixed lines are cached; otherwise `DEVICE=cpu`, or unload Ollama |
 | Spotify / other audio crackles or laptop stutters while Bell speaks | Helper servers (Kokoro ONNX, RVC torch, whisper, Ollama) took every core at normal priority | Fixed 2026-12-04: all helpers start BELOW_NORMAL with 4 threads (`voice.rs` `hidden()`, `BELL_THREADS`, Ollama `num_thread`). Measured Kokoro 48% -> 24% of CPU, same speed |
+| Spotify turns to static and stays that way (until restarted) | Windows audio engine `audiodg.exe` crashed inside **`NahimicAPO4.dll`** (MSI/Nahimic effects plugin). Seen 4x on 2026-12-04/05 in Event Viewer → Application, Id 1000 | Bell now plays everything through one stream that's kept open while it talks (`audio_out.rs`) instead of a new `PlaySoundW` stream per blip/sentence, so the plugin sees far fewer stream set-ups; it reopens itself after an engine restart. **Nahimic was uninstalled 2026-12-06** (app, service, devices, all A-Volute/Nahimic driver packages, tasks) and its IDs are blocked from Windows Update via policy `HKLM\SOFTWARE\Policies\Microsoft\Windows\DeviceInstall\Restrictions\DenyDeviceIDs` (`SWC\VEN_AVOL&AID_0802`, `ROOT\Nahimic_Mirroring`, `ROOT\NahimicBTLink`, `ROOT\NahimicXVAD`). To undo: delete those values, then reinstall from the Microsoft Store. If MSI Center/Windows Update ever brings it back, re-check Event Viewer. Check: `Get-WinEvent -FilterHashtable @{LogName='Application';Id=1000} \| ? Message -match audiodg` |
 | Robot frozen on a picture | Bell closed mid-media | Robot leaves media mode after 6 s with no frame (stills are resent every 3 s) |
 | First AI answer ~15 s | Ollama loading the model | Normal after boot or idle unload |
 | Voice glitches / octave jumps | Pitch outside model range | `python tune.py <voice>` ([[Voice/Tuning and Measurements|Tuning]]) |

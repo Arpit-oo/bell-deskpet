@@ -1,6 +1,6 @@
 ---
 tags: [companion, ai, persona]
-updated: 2026-12-05
+updated: 2026-12-06
 ---
 
 # AI Brain and Persona
@@ -29,7 +29,7 @@ A noble, ancient robot leader and mentor. Calm conviction, measured sentences, t
 | Where | What |
 |---|---|
 | `ai.rs` `persona_style("prime")` | AI chat style |
-| `hype.rs` `("prime", kind)` | Pop-up lines: greet, back, code_start, code_hype, generic, nudge, done |
+| `hype.rs` `("prime", kind)` | Pop-up lines: greet, back, code_start, code_hype, generic, nudge, done, push_work, push, push_drift, milestone |
 | `prime.rs` | Instant commands + fixed lines (pre-rendered in the voice) |
 
 ### Instant commands (`prime::quick`, ≤14 words)
@@ -74,7 +74,7 @@ Worry/fear ("I'm scared about my exam") deliberately goes to the **AI**, not an 
 ### Adding another persona with instant commands
 
 1. `prime.rs`: write `XX_QUOTES/ROLL_OUT/STAND_DOWN/SPEECHES`, a `const XX: Pack`, and a match arm in `pack()`.
-2. `hype.rs`: `("xx", kind)` arms for greet, back, code_start, code_hype, generic, nudge, done.
+2. `hype.rs`: `("xx", kind)` arms for greet, back, code_start, code_hype, generic, nudge, done, push_work, push, push_drift, milestone (`{dur}` = spoken duration). The test `every_persona_has_checkin_lines` fails if a persona falls back to generic lines.
 3. `ai.rs`: `persona_style` arm. `app.html`: add to `PERS`.
 4. Pair with a voice: [[Voice/Adding a Voice|Adding a Voice]].
 
@@ -84,6 +84,13 @@ hype (default lines), bro, coach, butler, chill, kawaii: each has a hype pack in
 
 Related: [[Talking to Bell]]
 
+## Cat and Dog personas (2026-12-06)
+
+- **Cat**: smug, secretly devoted house cat ("Mrrp", "Purr", "pounce on the next task"). **Dog**: excitable golden retriever ("Woof!", "good human", "zoomies"). Lines for every hype kind in `hype.rs`, prompt style in `ai.rs`, hello in `prime.rs`.
+- **Claude needs you**: the cat plays a synthesized **meow**, the dog a **bark** (instead of the chime), then says its line (`commands::claude_line`).
+- Faces: themed eyes with ears / nose / whiskers, see [[Overlay and App#Cat and Dog faces (2026-12-06)]]; robot too.
+- Picking a plain persona while a character's trained voice is on would get flipped back (voice and persona move together), so `server.rs` switches to `prime::default_voice`: cat → `af_heart`, dog → `am_puck`, butler → `bm_george`, else `am_onyx`.
+
 ## Persona isolation + talking less (2026-12-04)
 
 - **Leak cause:** chat history (voice in `wake.rs`, app `CHAT`) kept the old persona's replies; the 1.5b copied them (Prime saying "Mitron").
@@ -91,7 +98,8 @@ Related: [[Talking to Bell]]
 - **Every AI reply goes through `tidy_reply`:** strips other personas' catchphrases, collapses repeated words/phrases, one "Mitron" max, no bracket asides, no duplicate sentences, ≤ 2 sentences / 170 chars, then `signature()` (Modi opens "Mitron,", Prime says "friend", All Might "young man").
 - **Prompt echo guard** (`echoes_prompt`): if the model recites its instructions, Bell says a line from the persona's own pack instead (`prime::quote`).
 - Model options: `num_predict` 90, `repeat_penalty` 1.3.
-- **Quieter:** unprompted hype pop-ups are spoken at most once per 20 min (bubble only otherwise). Reminders, task done, replies, Claude alerts always speak (`main.rs` `pending_chatter`).
+- **Check-ins:** every 30-40 min (normal level; chill 40-55, max 20-30) Bell checks in on whatever you're doing, in persona: `push_work` praises + pushes while coding, `push_drift` pulls you off video/social/games, `push` tells you to start a task. Coding milestones (25/50/90 min, then every 30) use the persona's `milestone` lines and restart the check-in clock. Being away resets it. Check-ins and milestones are always spoken (`Hype::take_urgent`).
+- **Quieter:** with Settings → **Quiet pop-ups** on (`prefs.quiet_chatter`), unprompted hype pop-ups are spoken at most once per 20 min; off (default) speaks every pop-up (bubble only otherwise). Reminders, task done, replies, Claude alerts always speak (`main.rs` `pending_chatter`).
 
 ## Modi tuning (2026-12-04)
 

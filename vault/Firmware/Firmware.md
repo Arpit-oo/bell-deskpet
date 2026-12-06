@@ -1,6 +1,6 @@
 ---
 tags: [firmware, esp32]
-updated: 2026-12-05
+updated: 2026-12-06
 ---
 
 # Firmware
@@ -59,7 +59,7 @@ Scanline polygon fill (`Pen::poly`) handles concave outlines (hair).
 
 - Face style: prefs `face_style` = `character` (persona face) | `classic` (original eyes). Companion sends `persona: ""` for classic.
 - Eye colour = robot theme (`/api/settings {"theme": ice|mint|sunset|sakura|matrix|mono}`), stored on the robot.
-- New `/api/anim` names: **rainbow** (spectrum sweep + bounce), **glitch** (jitter, cyan/magenta flicker, squash), **cry** (droopy eyes, blue tears), **starry** (spinning gold star eyes + sparkles). Rainbow, starry, glitch are also in the random idle pool (`brain.cpp`). Code: `Mods.dx/hasCol/col/tears/stars`, `drawStar`, `drawTears` in `eyes.cpp`.
+- New `/api/anim` names: **rainbow** (spectrum sweep + bounce), **glitch** (jitter, cyan/magenta flicker, squash), **cry** (droopy eyes, blue tears), **starry** (spinning gold star eyes + sparkles). Rainbow, starry, glitch play on their own timer, one every 8-15 min (`nextColorAnim_` in `brain.cpp`). Until 2026-12-06 they were in the 9-22 s idle pool, so the eye colour seemed to change all the time. Code: `Mods.dx/hasCol/col/tears/stars`, `drawStar`, `drawTears` in `eyes.cpp`.
 
 ## Face styles + real eye colour (2026-12-04)
 
@@ -89,3 +89,7 @@ Themed Modi ported from `chars.rs`: `Pen::blob` (Catmull-Rom fill, 4 samples/seg
 - `/api/diag`: reset reason (4 = panic), heap, stack, `crash_phase` breadcrumb (RTC memory, see `PHASE()` in main.cpp) for finding crashes without serial (COM10 output is unreadable).
 - **Rotate** (app → Pet → Show on the robot → *Rotate*): `POST /api/media/rotate {"id"}` turns it 90° clockwise (`meta.rot`), re-renders the frames from the original with ffmpeg `transpose`, replays if it's showing.
 - **Invert / Crop** (same list): `POST /api/media/invert {"id"}` toggles a colour negative (`meta.neg`, ffmpeg `negate`); **Crop** opens a dialog on `GET /api/media/preview/<id>` (rotated original), drag a box (4:3 lock = fills the robot screen) → `POST /api/media/crop {"id","crop":[x,y,w,h]|null}` (fractions of the rotated picture, `meta.crop`). All edits are re-applied to the original (`Edit` in `robot_media.rs`: rotate → crop → negate → fit); a crop turns with Rotate.
+
+## Cat and Dog (2026-12-06)
+
+`persona: "cat" | "dog"` → `Character::Cat/Dog` (`character.cpp` `catBack/catFront/dogBack/dogFront`, same designs as `chars.rs`). No portrait (`hasPortrait()`): the character style draws them as themed eyes. `Pen.over` paints only on already-drawn pixels (slit pupils / glints on the eyes, like SourceAtop); `Pen::lineOn` anti-aliases whiskers against fur instead of black. `CharAnim.sad` droops the ears. Flash 86.4%, RAM 21.5%. Flashed OTA to 192.168.137.171.

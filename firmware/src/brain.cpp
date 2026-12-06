@@ -38,6 +38,7 @@ void Brain::begin() {
   const uint32_t now = millis();
   nextQuirk_ = now + 40000;
   nextAnim_ = now + 12000;
+  nextColorAnim_ = now + urand(8, 15) * 60UL * 1000UL;
   nextOfflineHype_ = now + 10UL * 60UL * 1000UL;
   say("Hey " + g_settings.name + "! Let's go!", Mood::Excited, 5000);
 }
@@ -330,9 +331,15 @@ Mood Brain::resolveMood(uint32_t now) {
     if (now > nextAnim_ && !eyes_.animating()) {
       static const IdleAnim anims[] = {IdleAnim::LookAround, IdleAnim::Curious, IdleAnim::Wiggle, IdleAnim::Yawn,
                                        IdleAnim::Peek,       IdleAnim::Wink,    IdleAnim::Shy,    IdleAnim::EyeRoll,
-                                       IdleAnim::Dizzy,      IdleAnim::Laugh,   IdleAnim::Rainbow, IdleAnim::Starry,
-                                       IdleAnim::Glitch};
-      eyes_.play(anims[esp_random() % (sizeof(anims) / sizeof(anims[0]))]);
+                                       IdleAnim::Dizzy,      IdleAnim::Laugh};
+      // Colour effects recolour the eyes, so they're a rare treat (every 8-15 min), not idle noise.
+      static const IdleAnim colour[] = {IdleAnim::Rainbow, IdleAnim::Starry, IdleAnim::Glitch};
+      if (now > nextColorAnim_) {
+        eyes_.play(colour[esp_random() % 3]);
+        nextColorAnim_ = now + urand(8, 15) * 60UL * 1000UL;
+      } else {
+        eyes_.play(anims[esp_random() % (sizeof(anims) / sizeof(anims[0]))]);
+      }
       nextAnim_ = now + urand(9000, 22000);
     }
   }

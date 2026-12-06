@@ -6,6 +6,8 @@ Character characterFromPersona(const String &p) {
   if (p == "allmight") return Character::AllMight;
   if (p == "prime") return Character::Prime;
   if (p == "modi") return Character::Modi;
+  if (p == "cat") return Character::Cat;
+  if (p == "dog") return Character::Dog;
   return Character::None;
 }
 
@@ -28,9 +30,12 @@ struct Pen {
   // drawn AFTER the eyes, so lid / happy cut-outs show the face behind instead of black holes.
   // Order is then front-to-back: the first fill ends up nearest.
   bool under;  // left out of {...} = false
+  // over = paint only where something is already drawn (the eyes): pupils / glints that
+  // blink and squint with them (like the notch's SourceAtop).
+  bool over;
 
   void span(int y, int x0, int x1, uint16_t col) {
-    if (!under) {
+    if (!under && !over) {
       if (x1 >= x0) s.drawFastHLine(x0, y, x1 - x0 + 1, col);
       return;
     }
@@ -42,12 +47,12 @@ struct Pen {
       uint16_t *row = static_cast<uint16_t *>(s.getPointer()) + y * W;
       const uint16_t c = (col >> 8) | (col << 8);  // sprite buffer is byte-swapped
       for (int x = x0; x <= x1; x++)
-        if (row[x] == 0) row[x] = c;
+        if ((row[x] == 0) != over) row[x] = c;
     } else if (s.getColorDepth() == 8) {
       uint8_t *row = static_cast<uint8_t *>(s.getPointer()) + y * W;
       const uint8_t c = ((col & 0xE000) >> 8) | ((col & 0x0700) >> 6) | ((col & 0x0018) >> 3);
       for (int x = x0; x <= x1; x++)
-        if (row[x] == 0) row[x] = c;
+        if ((row[x] == 0) != over) row[x] = c;
     }
   }
 
@@ -90,7 +95,7 @@ struct Pen {
     }
   }
   void oval(float x, float y, float rx, float ry, uint16_t col) {
-    if (!under) {
+    if (!under && !over) {
       s.fillEllipse(lroundf(X(x)), lroundf(Y(y)), max(1L, lroundf(rx * k)), max(1L, lroundf(ry * k)), col);
       return;
     }
@@ -117,6 +122,10 @@ struct Pen {
   }
   void line(float x0, float y0, float x1, float y1, float w, uint16_t col) {
     s.drawWideLine(X(x0), Y(y0), X(x1), Y(y1), max(1.0f, w * k), col, TFT_BLACK);
+  }
+  // Same, anti-aliased against `bg` (lines on fur instead of on black).
+  void lineOn(float x0, float y0, float x1, float y1, float w, uint16_t col, uint16_t bg) {
+    s.drawWideLine(X(x0), Y(y0), X(x1), Y(y1), max(1.0f, w * k), col, bg);
   }
   // Smooth closed shape through the points (Catmull-Rom, 4 samples per segment).
   void blob(const float *pts, int n, uint16_t col) {
@@ -380,12 +389,16 @@ void drawCharacter(TFT_eSprite &s, Character c, int cx, int cy, float k, const C
 bool themedTint(Character c, uint16_t &eye) {
   if (c == Character::Prime) return eye = rgb(80, 222, 255), true;
   if (c == Character::AllMight) return eye = rgb(185, 228, 255), true;
+  if (c == Character::Cat) return eye = rgb(156, 226, 92), true;  // green, slit pupils on top
+  if (c == Character::Dog) return eye = rgb(58, 36, 26), true;    // dark puppy eyes, glints on top
   return false;
 }
 
 bool themedBrow(Character c, uint16_t &brow) {
   if (c == Character::AllMight) return brow = rgb(212, 146, 20), true;
   if (c == Character::Modi) return brow = rgb(214, 214, 212), true;
+  if (c == Character::Cat) return brow = rgb(150, 74, 24), true;
+  if (c == Character::Dog) return brow = rgb(112, 64, 32), true;
   return false;
 }
 
@@ -393,6 +406,8 @@ float themedEyeScale(Character c) {
   if (c == Character::AllMight) return 0.72f;
   if (c == Character::Modi) return 0.88f;
   if (c == Character::Prime) return 0.92f;
+  if (c == Character::Cat) return 0.82f;
+  if (c == Character::Dog) return 0.8f;
   return 1.0f;
 }
 
@@ -436,11 +451,175 @@ int modiBeard(float *xy, float jaw) {
   return n;
 }
 
+// --- Pets (same designs as chars.rs cat_back / dog_back / cat_front / dog_front) ---
+namespace {
+// Mirror a right-half outline (top centre .. bottom centre) into xy; returns the point count.
+int mirrorInto(float *xy, const float (*half)[2], int n, float f = 1.0f, float dy = 0.0f) {
+  int m = 0;
+  for (int i = 0; i < n; i++, m++) xy[2 * m] = half[i][0] * f, xy[2 * m + 1] = half[i][1] * f + dy;
+  for (int i = n - 2; i >= 1; i--, m++) xy[2 * m] = -half[i][0] * f, xy[2 * m + 1] = half[i][1] * f + dy;
+  return m;
+}
+// One ear flicks every ~6.5 s, alternating sides.
+void earFlick(uint32_t now, float &l, float &r) {
+  const uint32_t period = 6500;
+  const float t = (now % period) / 320.0f;
+  const float v = t < 1 ? sinf(t * PI) : 0;
+  l = r = 0;
+  ((now / period) % 2 == 0 ? l : r) = v;
+}
+const float CAT_HEAD[13][2] = {{0, -76}, {50, -73}, {92, -60}, {118, -36}, {130, -4}, {134, 18}, {148, 28},
+                               {132, 36}, {142, 50}, {116, 58}, {86, 78}, {44, 90}, {0, 94}};
+const float DOG_HEAD[8][2] = {{0, -84}, {56, -80}, {98, -62}, {118, -26}, {118, 20}, {104, 58}, {66, 84}, {0, 94}};
+}  // namespace
+
+void catBack(TFT_eSprite &s, const EyeGeo &g, float k, const CharAnim &a) {
+  const uint16_t fur = rgb(238, 148, 58), stripe = rgb(186, 94, 30), cream = rgb(255, 238, 214), pink = rgb(255, 158, 176),
+                 rim = rgb(178, 96, 34);
+  // Slit pupils on the eyes only; happy (squinted) eyes lose the pupil, keep the glint.
+  Pen e{s, 0, 0, 1, false, true};
+  const float show = constrain(1.0f - a.joy * 1.4f, 0.0f, 1.0f), dil = min(1.0f, a.sparkles);
+  const float ex[2] = {g.lx, g.rx}, ew[2] = {g.lw, g.rw}, eh[2] = {g.lh, g.rh};
+  for (int i = 0; i < 2; i++) {
+    const float x = ex[i] + a.lookX * ew[i] * 0.1f;
+    if (show > 0.05f) e.oval(x, g.y, ew[i] * (0.09f + 0.2f * dil) * show, eh[i] * (0.42f - 0.06f * dil) * show, rgb(24, 34, 18));
+    e.oval(x + ew[i] * 0.16f, g.y - eh[i] * 0.2f, ew[i] * 0.08f, ew[i] * 0.08f, TFT_WHITE);
+  }
+  Pen p{s, (g.lx + g.rx) / 2.0f, g.y, k, true};
+  if (a.joy > 0.2f) {
+    p.oval(-70, 36, 14, 7, rgb(246, 136, 110));
+    p.oval(70, 36, 14, 7, rgb(246, 136, 110));
+  }
+  p.oval(-16, 46, 24, 16, cream);
+  p.oval(16, 46, 24, 16, cream);
+  p.oval(0, 58, 15, 10, cream);
+  p.poly({-5, -76, 5, -76, 2, -58, -2, -58}, stripe);
+  p.poly({-26, -74, -17, -75, -18, -62, -21, -62}, stripe);
+  p.poly({26, -74, 17, -75, 18, -62, 21, -62}, stripe);
+  for (int sd = -1; sd <= 1; sd += 2) {
+    p.poly({sd * 134.0f, -6, sd * 108.0f, 0, sd * 133.0f, 4}, stripe);
+    p.poly({sd * 136.0f, 10, sd * 112.0f, 16, sd * 135.0f, 20}, stripe);
+  }
+  float fl, fr;
+  earFlick(a.now, fl, fr);
+  const float lift = a.joy * 5 - a.sad * 14;
+  for (int sd = -1; sd <= 1; sd += 2) {
+    const float f = sd < 0 ? fl : fr;
+    const float tx = sd * (102 + 12 * f + a.sad * 10), ty = -98 + 10 * f - lift;
+    p.poly({sd * 116.0f, -42, tx - sd * 3, ty + 13, sd * 68.0f, -63}, pink);
+    p.poly({sd * 130.0f, -30, tx, ty, sd * 56.0f, -66}, fur);
+    p.poly({sd * 135.0f, -27, tx + sd * 2.5f, ty - 4, sd * 52.0f, -68}, rim);
+  }
+  float xy[2 * 26];
+  int n = mirrorInto(xy, CAT_HEAD, 13);
+  p.blob(xy, n, fur);
+  n = mirrorInto(xy, CAT_HEAD, 13, 1.025f, 1.5f);
+  p.blob(xy, n, rim);
+}
+
+void dogBack(TFT_eSprite &s, const EyeGeo &g, float k, const CharAnim &a) {
+  const uint16_t fur = rgb(226, 172, 98), ear = rgb(132, 80, 42), cream = rgb(252, 242, 226), patch = rgb(160, 100, 52);
+  Pen e{s, 0, 0, 1, false, true};
+  const float ex[2] = {g.lx, g.rx}, ew[2] = {g.lw, g.rw}, eh[2] = {g.lh, g.rh};
+  for (int i = 0; i < 2; i++) {
+    const float x = ex[i] + a.lookX * ew[i] * 0.08f;
+    e.oval(x - ew[i] * 0.16f, g.y - eh[i] * 0.2f, ew[i] * 0.15f, ew[i] * 0.15f, TFT_WHITE);
+    e.oval(x + ew[i] * 0.17f, g.y + eh[i] * 0.12f, ew[i] * 0.07f, ew[i] * 0.07f, TFT_WHITE);
+  }
+  Pen p{s, (g.lx + g.rx) / 2.0f, g.y, k, true};
+  if (a.joy > 0.2f) {
+    p.oval(-70, 38, 13, 7, rgb(240, 140, 110));
+    p.oval(70, 38, 13, 7, rgb(240, 140, 110));
+  }
+  p.oval(0, 52, 50, 33, cream);
+  p.oval(0, 60, 30, 26, cream);
+  p.poly({-10, -84, 10, -84, 6, -34, 14, 22, -14, 22, -6, -34}, cream);
+  Pen px{s, 0, 0, 1, true};
+  px.oval(g.rx + 2 * k, g.y - 4 * k, g.rw / 2 + 15 * k, g.rh / 2 + 13 * k, patch);
+  // Floppy ears swing while talking / happy, droop when sad.
+  const float swing = sinf(a.now / 150.0f) * (0.12f * a.talk + 0.08f * a.joy) + 0.12f * a.sad;
+  static const float half[9][2] = {{92, -72}, {124, -74}, {150, -42}, {158, 2}, {150, 46}, {132, 62}, {114, 50}, {108, 10}, {100, -36}};
+  for (int sd = -1; sd <= 1; sd += 2) {
+    const float ang = -sd * swing, sn = sinf(ang), cs = cosf(ang), pvx = sd * 106.0f, pvy = -70;
+    float xy[18], gx[18];
+    for (int i = 0; i < 9; i++) {
+      const float dx = sd * half[i][0] - pvx, dy = half[i][1] - pvy;
+      xy[2 * i] = pvx + dx * cs - dy * sn;
+      xy[2 * i + 1] = pvy + dx * sn + dy * cs;
+      gx[2 * i] = xy[2 * i] * 1.02f;
+      gx[2 * i + 1] = xy[2 * i + 1] * 1.02f + 1.5f;
+    }
+    p.blob(xy, 9, ear);
+    p.blob(gx, 9, rgb(92, 52, 26));
+  }
+  float xy[2 * 16];
+  int n = mirrorInto(xy, DOG_HEAD, 8);
+  p.blob(xy, n, fur);
+  n = mirrorInto(xy, DOG_HEAD, 8, 1.025f, 1.5f);
+  p.blob(xy, n, rgb(176, 120, 60));
+}
+
+void catFront(TFT_eSprite &s, const EyeGeo &g, float k, const CharAnim &a) {
+  Pen p{s, (g.lx + g.rx) / 2.0f, g.y, k};
+  const uint16_t ink = rgb(96, 42, 30), cream = rgb(255, 238, 214), fur = rgb(238, 148, 58);
+  const float m = a.mouth;
+  if (m > 0.08f) {
+    const float half[4][2] = {{0, 40}, {9, 42}, {7, 48 + m * 7}, {0, 51 + m * 9}};
+    float xy[12];
+    p.blob(xy, mirrorInto(xy, half, 4), rgb(110, 30, 40));
+    p.oval(0, 47 + m * 7, 5, 2.5f + m * 2, rgb(240, 120, 140));
+  }
+  p.lineOn(0, 31, 0, 38, 2, ink, cream);
+  for (int sd = -1; sd <= 1; sd += 2) {
+    const float pts[8] = {0, 37, sd * 3.5f, 43, sd * 9.0f, 44.5f, sd * 14.0f, 40 - a.joy * 2.5f};
+    p.curve(pts, 4, 2.2f, ink);
+  }
+  const float nose[4][2] = {{0, 22}, {11.5f, 22.5f}, {6.5f, 30}, {0, 34}};
+  float xy[12];
+  p.blob(xy, mirrorInto(xy, nose, 4), rgb(255, 140, 162));
+  // Whiskers twitch while talking, drift slowly otherwise.
+  const float wig = sinf(a.now / 90.0f) * 2.5f * a.talk + sinf(a.now / 1300.0f);
+  for (int sd = -1; sd <= 1; sd += 2)
+    for (int i = 0; i < 3; i++) {
+      const float y0 = 39 + i * 3.5f, dy = (i - 1) * 9.0f;
+      p.lineOn(sd * 24.0f, y0, sd * 106.0f, y0 + dy * 1.5f - wig, 1.3f, rgb(255, 250, 240), fur);
+    }
+}
+
+void dogFront(TFT_eSprite &s, const EyeGeo &g, float k, const CharAnim &a) {
+  Pen p{s, (g.lx + g.rx) / 2.0f, g.y, k};
+  const uint16_t ink = rgb(44, 28, 24), cream = rgb(252, 242, 226);
+  const float m = a.mouth, open = max(a.joy * 0.7f, m);
+  float xy[12];
+  if (open > 0.08f) {
+    const float d = 8 + open * 12;
+    const float mouth[5][2] = {{0, 42}, {14, 43}, {21, 45}, {12, 45 + d * 0.8f}, {0, 46 + d}};
+    float mx[16];
+    p.blob(mx, mirrorInto(mx, mouth, 5), rgb(96, 28, 34));
+    const float bob = a.joy > 0.3f ? fabsf(sinf(a.now / 130.0f)) * 4 * a.joy : 0;
+    const float tl = 10 + open * 10 + bob;
+    const float tongue[4][2] = {{0, 47}, {9, 48}, {10, 47 + tl * 0.7f}, {0, 47 + tl}};
+    p.blob(xy, mirrorInto(xy, tongue, 4), rgb(240, 110, 130));
+  }
+  p.lineOn(0, 35, 0, 43, 2.4f, ink, cream);
+  for (int sd = -1; sd <= 1; sd += 2) {
+    const float pts[8] = {0, 42, sd * 8.0f, 46, sd * 17.0f, 45, sd * 24.0f, 40 - a.joy * 3};
+    p.curve(pts, 4, 2.4f, ink);
+  }
+  const float nose[4][2] = {{0, 20}, {18, 21}, {14, 32}, {0, 37}};
+  p.blob(xy, mirrorInto(xy, nose, 4), rgb(34, 26, 26));
+  p.oval(-6, 25, 5.5f, 2.6f, rgb(150, 146, 146));
+}
+
 // Drawn AFTER the eyes, filling only what is still black (front-to-back order).
 void drawThemedBack(TFT_eSprite &s, Character c, const EyeGeo &g, float k, const CharAnim &a) {
   const float cx = (g.lx + g.rx) / 2.0f, cy = g.y;
   Pen p{s, cx, cy, k, true};
-  if (c == Character::Prime) {
+  if (c == Character::Cat) {
+    catBack(s, g, k, a);
+  } else if (c == Character::Dog) {
+    dogBack(s, g, k, a);
+  } else if (c == Character::Prime) {
     const uint16_t blue = rgb(42, 84, 205), blueDk = rgb(24, 46, 132), silver = rgb(204, 210, 218), visor = rgb(12, 20, 44);
     p.rrect(-7, -48, 14, 62, 4, silver);  // nose ridge between the eyes
     p.poly({-10, -48, 0, -86, 10, -48}, silver);  // crest
@@ -494,7 +673,11 @@ void drawThemedBack(TFT_eSprite &s, Character c, const EyeGeo &g, float k, const
 void drawThemedFront(TFT_eSprite &s, Character c, const EyeGeo &g, float k, const CharAnim &a) {
   const float cx = (g.lx + g.rx) / 2.0f, cy = g.y;
   Pen p{s, cx, cy, k};
-  if (c == Character::Prime) {
+  if (c == Character::Cat) {
+    catFront(s, g, k, a);
+  } else if (c == Character::Dog) {
+    dogFront(s, g, k, a);
+  } else if (c == Character::Prime) {
     const uint16_t silver = rgb(204, 210, 218), silverDk = rgb(140, 148, 160), blueDk = rgb(24, 46, 132);
     p.poly({-74, 46, 74, 46, 60, 78, -60, 78}, silver);
     p.poly({-74, 46, -60, 78, -82, 60}, blueDk);
@@ -613,7 +796,9 @@ CharAnim CharFace::anim(Mood mood, uint32_t now) {
   talk_ += ((talkOn_ ? 1.0f : 0.0f) - talk_) * min(1.0f, dt / 90.0f);
   const float joy = (mood == Mood::Happy || mood == Mood::Excited || mood == Mood::Love) ? 1.0f : (mood == Mood::Music ? 0.5f : 0.0f);
   const float flap = (0.5f + 0.5f * sinf(now / 85.0f)) * (0.55f + 0.45f * fabsf(sinf(now / 230.0f)));
-  return CharAnim{now, 1.0f, 0.0f, talk_ * flap, talk_, joy};
+  CharAnim a{now, 1.0f, 0.0f, talk_ * flap, talk_, joy};
+  a.sad = mood == Mood::Sad ? 1.0f : 0.0f;
+  return a;
 }
 
 void CharFace::draw(TFT_eSprite &s, Character c, int cx, int cy, float k, Mood mood, uint32_t now, const EyeExpr &ex) {

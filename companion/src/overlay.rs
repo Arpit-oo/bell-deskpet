@@ -218,11 +218,29 @@ struct Prefs {
     /// Robot hides its bottom strip entirely.
     #[serde(default)]
     robot_full: bool,
+    /// Which screen edge the notch docks to (or floating).
+    #[serde(default)]
+    edge: Edge,
 }
+
+/// Where the notch lives: docked to a screen edge, or floating anywhere.
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Default, Debug)]
+#[serde(rename_all = "lowercase")]
+enum Edge {
+    #[default]
+    Top,
+    Bottom,
+    Left,
+    Right,
+    Free,
+}
+
+const EDGES: [(&str, Edge); 5] =
+    [("Top", Edge::Top), ("Bottom", Edge::Bottom), ("Left", Edge::Left), ("Right", Edge::Right), ("Floating", Edge::Free)];
 
 impl Default for Prefs {
     fn default() -> Self {
-        Prefs { x: None, y: None, size: 1, lyrics: true, follow_mouse: true, quiet: false, robot_full: false }
+        Prefs { x: None, y: None, size: 1, lyrics: true, follow_mouse: true, quiet: false, robot_full: false, edge: Edge::Top }
     }
 }
 
@@ -717,7 +735,7 @@ struct Pet {
     surface: Surface,
 
     // interaction
-    pressed: Option<((i32, i32), (i32, i32), f32)>, // cursor at press, window pos at press, time
+    pressed: Option<((i32, i32), (i32, i32), f32)>, // cursor at press, body centre at press, time
     dragging: bool,
     hover: f32,
     squash: f32,
@@ -751,9 +769,12 @@ struct Pet {
 }
 
 /// Pixel geometry for the current frame.
+/// Shapes (body, bar) are in LAYOUT space: the top layout (Top / Bottom / Free) or the side
+/// layout (Left / Right), drawn through `Pet::xf()` which mirrors it for Bottom / Free / Right.
+/// The face and text are never mirrored: `face` is already in window space.
 struct Geo {
     body: (f32, f32, f32, f32),
-    bar: (f32, f32, f32), // x, w, h (top is 0)
+    bar: (f32, f32, f32, f32), // text area of the talking bar: x, y, w, h
     face: (f32, f32),
     k: f32,
 }
@@ -762,29 +783,46 @@ fn new_pixmap(w: i32, h: i32) -> Result<Pixmap, String> {
     Pixmap::new(w as u32, h as u32).ok_or_else(|| "pixmap alloc failed".to_string())
 }
 
-/// Rectangle with square top corners and rounded bottom corners.
-fn notch_path(x: f32, y: f32, w: f32, h: f32, r: f32) -> Option<tiny_skia::Path> {
+const BOTTOM_ROUND: [bool; 4] = [false, false, true, true]; // tl, tr, br, bl
+const RIGHT_ROUND: [bool; 4] = [false, true, true, false];
+const ALL_ROUND: [bool; 4] = [true; 4];
+
+/// Rectangle with the chosen corners rounded (tl, tr, br, bl).
+fn rounded(x: f32, y: f32, w: f32, h: f32, r: f32, corners: [bool; 4]) -> Option<tiny_skia::Path> {
     if w <= 0.0 || h <= 0.0 {
         return None;
     }
-    let r = r.min(w / 2.0).min(h).max(0.0);
-    let c = r * 0.552_284_8;
+    let r = r.min(w / 2.0).min(h / 2.0).max(0.0);
+    let rr = |i: usize| if corners[i] { r } else { 0.0 };
+    let k = 0.552_284_8;
+    let (tl, tr, br, bl) = (rr(0), rr(1), rr(2), rr(3));
     let mut pb = PathBuilder::new();
-    pb.move_to(x, y);
-    pb.line_to(x + w, y);
-    pb.line_to(x + w, y + h - r);
-    pb.cubic_to(x + w, y + h - r + c, x + w - r + c, y + h, x + w - r, y + h);
-    pb.line_to(x + r, y + h);
-    pb.cubic_to(x + r - c, y + h, x, y + h - r + c, x, y + h - r);
+    pb.move_to(x + tl, y);
+    pb.line_to(x + w - tr, y);
+    if tr > 0.0 {
+        pb.cubic_to(x + w - tr + tr * k, y, x + w, y + tr - tr * k, x + w, y + tr);
+    }
+    pb.line_to(x + w, y + h - br);
+    if br > 0.0 {
+        pb.cubic_to(x + w, y + h - br + br * k, x + w - br + br * k, y + h, x + w - br, y + h);
+    }
+    pb.line_to(x + bl, y + h);
+    if bl > 0.0 {
+        pb.cubic_to(x + bl - bl * k, y + h, x, y + h - bl + bl * k, x, y + h - bl);
+    }
+    pb.line_to(x, y + tl);
+    if tl > 0.0 {
+        pb.cubic_to(x, y + tl - tl * k, x + tl - tl * k, y, x + tl, y);
+    }
     pb.close();
     pb.finish()
 }
 
-fn fill(pm: &mut Pixmap, path: &tiny_skia::Path, c: Color) {
+fn fill(pm: &mut Pixmap, path: &tiny_skia::Path, c: Color, xf: Transform) {
     let mut p = Paint::default();
     p.anti_alias = true;
     p.set_color(c);
-    pm.fill_path(path, &p, FillRule::Winding, Transform::identity(), None);
+    pm.fill_path(path, &p, FillRule::Winding, xf, None);
 }
 
 fn asterisk(pm: &mut Pixmap, cx: f32, cy: f32, r: f32, spin: f32, w: f32) {
@@ -808,9 +846,7 @@ impl Pet {
         if w == self.w && h == self.h && dpi == self.dpi {
             return Ok(());
         }
-        if self.w > 0 {
-            self.x += (self.w - w) / 2; // keep centred
-        }
+        let keep = (self.w > 0).then(|| self.body_center());
         self.dpi = dpi;
         self.scale = scale;
         self.w = w;
@@ -820,57 +856,173 @@ impl Pet {
         self.layer = new_pixmap(w, h)?;
         self.fx = new_pixmap(w, h)?;
         self.surface = Surface::new(w, h).ok_or("DIB alloc failed")?;
+        if let Some(c) = keep {
+            self.place(self.prefs.edge, c); // same spot, new size
+        }
         Ok(())
+    }
+
+    fn side(&self) -> bool {
+        matches!(self.prefs.edge, Edge::Left | Edge::Right)
+    }
+
+    /// Layout space -> window space: Bottom / Free mirror the top layout vertically, Right
+    /// mirrors the side layout horizontally. Its own inverse.
+    fn flips(&self) -> (bool, bool) {
+        match self.prefs.edge {
+            Edge::Bottom | Edge::Free => (false, true),
+            Edge::Right => (true, false),
+            _ => (false, false),
+        }
+    }
+
+    fn xf(&self) -> Transform {
+        match self.flips() {
+            (true, _) => Transform::from_row(-1.0, 0.0, 0.0, 1.0, self.w as f32, 0.0),
+            (_, true) => Transform::from_row(1.0, 0.0, 0.0, -1.0, 0.0, self.h as f32),
+            _ => Transform::identity(),
+        }
+    }
+
+    fn map_pt(&self, x: f32, y: f32) -> (f32, f32) {
+        let (fx, fy) = self.flips();
+        (if fx { self.w as f32 - x } else { x }, if fy { self.h as f32 - y } else { y })
+    }
+
+    fn map_rect(&self, r: (f32, f32, f32, f32)) -> (f32, f32, f32, f32) {
+        let (fx, fy) = self.flips();
+        let x = if fx { self.w as f32 - r.0 - r.2 } else { r.0 };
+        let y = if fy { self.h as f32 - r.1 - r.3 } else { r.1 };
+        (x, y, r.2, r.3)
     }
 
     fn geo(&self) -> Geo {
         let s = self.scale;
         let pop = 1.0 + 0.04 * self.hover - 0.05 * self.squash;
-        let cx = self.w as f32 / 2.0;
         let bw = NOTCH_W * s * pop * (1.0 + 0.03 * self.squash);
         let base_h = NOTCH_H * s * pop;
-        let join = self.bar_h * 0.72;
-        let bh = base_h + join;
-        // Drop in from the top edge; when tucked away a thin lip stays visible.
+        // Slide in from the edge; when tucked away a thin lip stays visible. Floating never tucks.
         let lip = 5.0 * s;
-        let by = -(1.0 - ease_out_back(self.appear)) * (bh - lip);
-        Geo {
-            body: (cx - bw / 2.0, by, bw, bh),
-            bar: (cx - self.bar_w / 2.0, self.bar_w, self.bar_h),
-            face: (cx, by + join + base_h * 0.5 + 2.0 * s),
-            k: bw / 330.0,
-        }
+        let ease = if self.prefs.edge == Edge::Free { 1.0 } else { ease_out_back(self.appear) };
+        let (body, bar, face) = if self.side() {
+            // Side layout: a tab against the left edge, the talking bar hangs below it.
+            let bx = -(1.0 - ease) * (bw - lip);
+            ((bx, 0.0, bw, base_h), (bx, base_h, self.bar_w, self.bar_h), (bx + bw / 2.0, base_h * 0.5))
+        } else {
+            // Top layout: a notch under the top edge; the bar grows out of the edge (a "T").
+            let cx = self.w as f32 / 2.0;
+            let join = self.bar_h * 0.72;
+            let bh = base_h + join;
+            let by = -(1.0 - ease) * (bh - lip);
+            (
+                (cx - bw / 2.0, by, bw, bh),
+                (cx - self.bar_w / 2.0, 0.0, self.bar_w, self.bar_h),
+                (cx, by + join + base_h * 0.5 + 2.0 * s),
+            )
+        };
+        let face = self.map_pt(face.0, face.1);
+        Geo { body, bar, face, k: bw / 330.0 }
     }
 
     fn local(&self, sx: i32, sy: i32) -> (f32, f32) {
         ((sx - self.x) as f32, (sy - self.y) as f32)
     }
 
-    fn in_bar(&self, sx: i32, sy: i32) -> bool {
-        let (rx, rw, rh) = self.geo().bar;
+    fn in_rect(&self, sx: i32, sy: i32, r: (f32, f32, f32, f32)) -> bool {
+        let (x, y, w, h) = self.map_rect(r);
         let (lx, ly) = self.local(sx, sy);
-        rh > 2.0 && lx >= rx && lx <= rx + rw && ly >= 0.0 && ly <= rh
+        lx >= x && lx <= x + w && ly >= y && ly <= y + h
+    }
+
+    fn in_bar(&self, sx: i32, sy: i32) -> bool {
+        let bar = self.geo().bar;
+        bar.3 > 2.0 && self.in_rect(sx, sy, bar)
     }
 
     fn hit(&self, sx: i32, sy: i32) -> bool {
-        let (bx, by, bw, bh) = self.geo().body;
-        let (lx, ly) = self.local(sx, sy);
-        (lx >= bx && lx <= bx + bw && ly >= by && ly <= by + bh) || self.in_bar(sx, sy)
+        self.in_rect(sx, sy, self.geo().body) || self.in_bar(sx, sy)
     }
 
-    /// Snap to the top edge of whichever monitor the pet is over.
-    fn snap_top(&mut self, hint_y: i32) {
-        let m = monitor_at(self.x + self.w / 2, hint_y);
-        let half_notch = (NOTCH_W * self.scale) as i32 / 2;
-        let lo = m.left - self.w / 2 + half_notch;
-        let hi = m.right - self.w / 2 - half_notch;
-        self.x = self.x.clamp(lo.min(hi), hi.max(lo));
-        self.y = m.top;
+    /// Body centre inside the window when at rest (tucked out, not talking).
+    fn rest_center(&self, edge: Edge) -> (i32, i32) {
+        let (nw, nh) = ((NOTCH_W * self.scale) as i32, (NOTCH_H * self.scale) as i32);
+        match edge {
+            Edge::Top => (self.w / 2, nh / 2),
+            Edge::Bottom | Edge::Free => (self.w / 2, self.h - nh / 2),
+            Edge::Left => (nw / 2, nh / 2),
+            Edge::Right => (self.w - nw / 2, nh / 2),
+        }
+    }
+
+    /// Body centre on screen.
+    fn body_center(&self) -> (i32, i32) {
+        let c = self.rest_center(self.prefs.edge);
+        (self.x + c.0, self.y + c.1)
+    }
+
+    /// Put the body as close to screen point `c` as `edge` allows (docked edges pin one axis).
+    fn place(&mut self, edge: Edge, c: (i32, i32)) {
+        self.prefs.edge = edge;
+        let m = monitor_at(c.0, c.1);
+        let wa = work_area_at(c.0, c.1);
+        let (rx, ry) = self.rest_center(edge);
+        let (hw, hh) = ((NOTCH_W * self.scale) as i32 / 2, (NOTCH_H * self.scale) as i32 / 2);
+        let clamp = |v: i32, lo: i32, hi: i32| v.clamp(lo.min(hi), hi.max(lo));
+        let (mut x, mut y) = (c.0 - rx, c.1 - ry);
+        match edge {
+            Edge::Top => {
+                y = m.top;
+                x = clamp(x, m.left - rx + hw, m.right - rx - hw);
+            }
+            Edge::Bottom => {
+                y = wa.bottom - self.h;
+                x = clamp(x, wa.left - rx + hw, wa.right - rx - hw);
+            }
+            Edge::Left => {
+                x = wa.left;
+                y = clamp(y, wa.top, wa.bottom - self.h);
+            }
+            Edge::Right => {
+                x = wa.right - self.w;
+                y = clamp(y, wa.top, wa.bottom - self.h);
+            }
+            Edge::Free => {
+                x = clamp(x, wa.left - rx + hw, wa.right - rx - hw);
+                y = clamp(y, wa.top - ry + hh, wa.bottom - self.h);
+            }
+        }
+        self.x = x;
+        self.y = y;
+    }
+
+    /// Edge to dock to when the body is dragged to screen point `c`: the nearest edge within
+    /// reach (a bit stickier for the current one), otherwise floating.
+    fn pick_edge(&self, c: (i32, i32)) -> Edge {
+        let m = monitor_at(c.0, c.1);
+        let wa = work_area_at(c.0, c.1);
+        let s = self.scale;
+        let (hw, hh) = (NOTCH_W * s / 2.0, NOTCH_H * s / 2.0);
+        let (x, y) = (c.0 as f32, c.1 as f32);
+        let dist = [
+            (Edge::Top, y - hh - m.top as f32),
+            (Edge::Bottom, wa.bottom as f32 - y - hh),
+            (Edge::Left, x - hw - wa.left as f32),
+            (Edge::Right, wa.right as f32 - x - hw),
+        ];
+        let mut best = (Edge::Free, f32::MAX);
+        for (e, d) in dist {
+            let reach = if e == self.prefs.edge { 90.0 } else { 45.0 } * s;
+            if d < reach && d < best.1 {
+                best = (e, d);
+            }
+        }
+        best.0
     }
 
     fn place_default(&mut self) {
         let (cx, cy) = cursor();
         let m = monitor_at(cx, cy);
+        self.prefs.edge = Edge::Top;
         self.x = (m.left + m.right) / 2 - self.w / 2;
         self.y = m.top;
     }
@@ -883,7 +1035,7 @@ impl Pet {
             match i {
                 Input::LDown => {
                     unsafe { SetCapture(self.hwnd) };
-                    self.pressed = Some((cursor(), (self.x, self.y), now));
+                    self.pressed = Some((cursor(), self.body_center(), now));
                     self.dragging = false;
                     self.squash = 1.0;
                 }
@@ -914,16 +1066,18 @@ impl Pet {
             }
         }
 
-        if let Some((c0, w0, _)) = self.pressed {
+        if let Some((c0, b0, _)) = self.pressed {
             let c = cursor();
-            let dx = c.0 - c0.0;
-            if !self.dragging && (dx.abs() > 4 || (c.1 - c0.1).abs() > 4) {
+            let (dx, dy) = (c.0 - c0.0, c.1 - c0.1);
+            if !self.dragging && (dx.abs() > 4 || dy.abs() > 4) {
                 self.dragging = true;
             }
             if self.dragging {
-                // Slides along the top edge only (and hops monitors).
-                self.x = w0.0 + dx;
-                self.snap_top(c.1);
+                // Drag anywhere: near a screen edge it docks there (top, bottom, left, right),
+                // elsewhere it floats. Hops monitors too.
+                let target = (b0.0 + dx, b0.1 + dy);
+                let edge = self.pick_edge(target);
+                self.place(edge, target);
             }
         }
     }
@@ -971,6 +1125,7 @@ impl Pet {
         const ANIM0: usize = 230; // + index into ROBOT_ANIMS
         const DLG_NEXT: usize = 260;
         const DLG0: usize = 261; // + index into the persona's dialogues (up to 30)
+        const POS0: usize = 300; // + index into EDGES
         const VOICES: [(&str, &str); 8] = [
             ("Onyx - deep, commanding", "am_onyx"),
             ("Fenrir - bold", "am_fenrir"),
@@ -1075,7 +1230,13 @@ impl Pet {
             AppendMenuW(m, MF_STRING | MF_POPUP, sub as usize, wide("Size").as_ptr());
             AppendMenuW(m, MF_STRING | if self.prefs.lyrics { MF_CHECKED } else { 0 }, LYRICS, wide("Show lyrics").as_ptr());
             AppendMenuW(m, MF_STRING | if self.prefs.follow_mouse { MF_CHECKED } else { 0 }, FOLLOW, wide("Eyes follow mouse").as_ptr());
-            AppendMenuW(m, MF_STRING, RESET, wide("Centre on screen").as_ptr());
+            let posm = CreatePopupMenu();
+            for (i, (name, e)) in EDGES.iter().enumerate() {
+                AppendMenuW(posm, MF_STRING | if *e == self.prefs.edge { MF_CHECKED } else { 0 }, POS0 + i, wide(name).as_ptr());
+            }
+            AppendMenuW(posm, MF_SEPARATOR, 0, std::ptr::null());
+            AppendMenuW(posm, MF_STRING, RESET, wide("Centre on top").as_ptr());
+            AppendMenuW(m, MF_STRING | MF_POPUP, posm as usize, wide("Position (or drag to any edge)").as_ptr());
             AppendMenuW(m, MF_STRING, HIDE, wide("Hide for 30 minutes").as_ptr());
             AppendMenuW(m, MF_SEPARATOR, 0, std::ptr::null());
             AppendMenuW(m, MF_STRING, QUIT, wide("Quit Bell").as_ptr());
@@ -1136,9 +1297,23 @@ impl Pet {
                     self.prefs.x = None;
                     self.prefs.y = None;
                 }
+                c if (POS0..POS0 + EDGES.len()).contains(&c) => {
+                    let e = EDGES[c - POS0].1;
+                    let target = if e == Edge::Free {
+                        // middle of the current screen
+                        let (bx, by) = self.body_center();
+                        let wa = work_area_at(bx, by);
+                        ((wa.left + wa.right) / 2, (wa.top + wa.bottom) / 2)
+                    } else {
+                        self.body_center()
+                    };
+                    self.place(e, target);
+                    self.prefs.x = Some(self.x);
+                    self.prefs.y = Some(self.y);
+                }
                 QUIT => {
                     crate::log("quit from overlay menu");
-                    std::process::exit(0);
+                    crate::win::hard_exit(0);
                 }
                 c if (SIZE0..SIZE0 + SIZES.len()).contains(&c) => self.prefs.size = c - SIZE0,
                 c if (TIMER0..TIMER0 + TIMERS.len()).contains(&c) => {
@@ -1318,7 +1493,7 @@ impl Pet {
         self.squash = approach(self.squash, if self.pressed.is_some() && !self.dragging { 0.6 } else { 0.0 }, dt, 70.0);
         // Quiet mode: tucked away unless talking (Claude / pet lines) or hovered.
         let talking = self.bubble.as_ref().is_some_and(|b| now <= b.until && matches!(b.kind, BubbleKind::Say | BubbleKind::Claude));
-        let show = !self.prefs.quiet || talking || hovering || self.claude == "waiting";
+        let show = !self.prefs.quiet || self.prefs.edge == Edge::Free || talking || hovering || self.claude == "waiting";
         self.appear = if show { (self.appear + dt / 550.0).min(1.0) } else { (self.appear - dt / 320.0).max(0.0) };
 
         let g = self.geo();
@@ -1336,8 +1511,11 @@ impl Pet {
             self.face_style = style.clone();
             self.persona = persona.clone();
             // character = full portrait, themed = original eyes + features, classic = vanilla eyes
-            self.face.set_character(if style == "character" || style.is_empty() { ch } else { None });
-            self.face.set_themed(if style == "themed" { ch } else { None });
+            // Pets (cat, dog) have no portrait: "character" shows them as themed eyes.
+            let as_char = style == "character" || style.is_empty();
+            let portrait = ch.filter(|c| c.portrait());
+            self.face.set_character(if as_char { portrait } else { None });
+            self.face.set_themed(if style == "themed" || (as_char && portrait.is_none()) { ch } else { None });
         }
         self.face.set_talking(crate::voice::is_speaking());
         self.face.update(now);
@@ -1372,18 +1550,53 @@ impl Pet {
         self.fx.fill(Color::TRANSPARENT);
         let black = Color::from_rgba8(0, 0, 0, 255);
 
+        let xf = self.xf();
+        let free = self.prefs.edge == Edge::Free;
+        let side = self.side();
         let (bx, by, bw, bh) = g.body;
-        let body_path = notch_path(bx, by - 2.0, bw, bh + 2.0, NOTCH_R * s);
+        let r = NOTCH_R * s;
+        // Body: square on the docked side (bleeding 2 px past the edge), round elsewhere.
+        let body_path = if side {
+            rounded(bx - 2.0, by, bw + 2.0, bh, r, RIGHT_ROUND)
+        } else if free {
+            rounded(bx, by, bw, bh, r, ALL_ROUND)
+        } else {
+            rounded(bx, by - 2.0, bw, bh + 2.0, r, BOTTOM_ROUND)
+        };
         if let Some(p) = &body_path {
-            fill(&mut self.canvas, p, black);
+            fill(&mut self.canvas, p, black, xf);
         }
 
         // Talking bar + concave fillets where it meets the body.
-        let (rx, rw, rh) = g.bar;
-        if rh > 1.0 {
+        let (rx, ry, rw, rh) = g.bar;
+        if rh > 1.0 && side {
+            // Hangs below the tab, overlapping its bottom corner; one fillet where the tab's
+            // outer side meets the bar's top.
             let rr = (20.0 * s).min(rh / 2.0);
-            if let Some(p) = notch_path(rx, -2.0, rw, rh + 2.0, rr) {
-                fill(&mut self.canvas, &p, black);
+            let top = ry - r;
+            if let Some(p) = rounded(rx - 2.0, top, rw + 2.0, rh + r, rr, RIGHT_ROUND) {
+                fill(&mut self.canvas, &p, black, xf);
+            }
+            let ex = bx + bw;
+            let f = (12.0 * s).min(rx + rw - rr - ex).min(top - by - r);
+            if f > 1.0 {
+                let c = f * 0.552_284_8;
+                let mut pb = PathBuilder::new();
+                pb.move_to(ex - 1.0, top - f);
+                pb.line_to(ex - 1.0, top + 1.0);
+                pb.line_to(ex + f, top + 1.0);
+                pb.line_to(ex + f, top);
+                pb.cubic_to(ex + f - c, top, ex, top - f + c, ex, top - f);
+                pb.close();
+                if let Some(p) = pb.finish() {
+                    fill(&mut self.canvas, &p, black, xf);
+                }
+            }
+        } else if rh > 1.0 {
+            let rr = (20.0 * s).min(rh / 2.0);
+            let bar_path = if free { rounded(rx, 0.0, rw, rh, rr, ALL_ROUND) } else { rounded(rx, -2.0, rw, rh + 2.0, rr, BOTTOM_ROUND) };
+            if let Some(p) = bar_path {
+                fill(&mut self.canvas, &p, black, xf);
             }
             let f = (12.0 * s).min((rw - bw) / 2.0 - rr).min(bh - rh).min(rh);
             if f > 1.0 {
@@ -1398,7 +1611,7 @@ impl Pet {
                     pb.cubic_to(ex + side * (f - c), yb, ex, yb + f - c, ex, yb + f);
                     pb.close();
                     if let Some(p) = pb.finish() {
-                        fill(&mut self.canvas, &p, black);
+                        fill(&mut self.canvas, &p, black, xf);
                     }
                 }
             }
@@ -1423,12 +1636,14 @@ impl Pet {
             }
         }
         if let (Some(mut mask), Some(p)) = (Mask::new(self.w as u32, self.h as u32), &body_path) {
-            mask.fill_path(p, FillRule::Winding, true, Transform::identity());
+            mask.fill_path(p, FillRule::Winding, true, xf);
             self.canvas.draw_pixmap(0, 0, self.layer.as_ref(), &PixmapPaint::default(), Transform::identity(), Some(&mask));
             self.canvas.draw_pixmap(0, 0, self.fx.as_ref(), &PixmapPaint::default(), Transform::identity(), Some(&mask));
         }
 
-        self.draw_claude_badge(now, bx + bw - 13.0 * s, by + rh * 0.72 + 11.0 * s);
+        let badge = if side { (bx + bw - 13.0 * s, 11.0 * s) } else { (bx + bw - 13.0 * s, by + rh * 0.72 + 11.0 * s) };
+        let (bdx, bdy) = self.map_pt(badge.0, badge.1);
+        self.draw_claude_badge(now, bdx, bdy);
         self.draw_bar_text(now, &g);
     }
 
@@ -1446,7 +1661,7 @@ impl Pet {
     }
 
     fn draw_bar_text(&mut self, now: f32, g: &Geo) {
-        let (rx, rw, rh) = g.bar;
+        let (rx, ry, rw, rh) = self.map_rect(g.bar);
         if self.bar_lines.is_empty() || rh < 4.0 {
             return;
         }
@@ -1466,7 +1681,7 @@ impl Pet {
         let Some(t) = self.text.as_mut() else { return };
         let widest = lines.iter().map(|l| t.width(l, px)).fold(0.0, f32::max);
         let x0 = (rx + (rw - widest - icon) / 2.0).max(rx + 20.0 * s);
-        let y0 = (rh - lines.len() as f32 * lh) / 2.0;
+        let y0 = ry + (rh - lines.len() as f32 * lh) / 2.0;
 
         let total: usize = lines.iter().map(|l| l.chars().count()).sum();
         let shown = match kind {
@@ -1487,7 +1702,7 @@ impl Pet {
         }
 
         // Icon to the left of the text.
-        let iy = rh / 2.0;
+        let iy = ry + rh / 2.0;
         let ix = x0 + 9.0 * s;
         match kind {
             BubbleKind::Lyric | BubbleKind::Track => {
@@ -1598,7 +1813,9 @@ fn run(feed: Arc<Mutex<Feed>>) -> Result<(), String> {
         match prefs.x {
             Some(x) => {
                 pet.x = x;
-                pet.snap_top(prefs.y.unwrap_or(0) + 4);
+                pet.y = prefs.y.unwrap_or(0);
+                let c = pet.body_center();
+                pet.place(prefs.edge, c);
             }
             None => pet.place_default(),
         }

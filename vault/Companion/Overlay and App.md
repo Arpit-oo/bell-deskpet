@@ -1,6 +1,6 @@
 ---
 tags: [companion, ui]
-updated: 2026-12-05
+updated: 2026-12-06
 ---
 
 # Overlay and App
@@ -9,11 +9,11 @@ Back to [[Companion]]
 
 ## Desktop notch (`overlay.rs`, `face.rs`)
 
-Black notch docked top-centre, always on top, transparent pixels click-through, fades for fullscreen apps.
+Black notch docked top-centre by default (any edge or floating, see below), always on top, transparent pixels click-through, fades for fullscreen apps.
 
 | Action | Result |
 |---|---|
-| Drag | slide along the top edge / to another monitor |
+| Drag | anywhere: near the top / bottom / left / right edge it docks there, elsewhere it floats; hops monitors |
 | Click | petting, and the robot screen cycles Face → Spotify → Clock → Focus → Life in weeks |
 | Double-click | opens the Bell app window |
 | Right-click | menu: Talk, Hey Bell toggle, Mute, **Voice** (trained voices first), Open app, Timer, Stopwatch, Pomodoro, Robot screen (+ full screen), quiet pop-ups, size, lyrics, eyes follow mouse, centre, hide 30 min, quit |
@@ -61,3 +61,17 @@ Right-click menu → **Say a dialogue** (character lines, see [[Talking to Bell#
 - Modi (refined 2026-12-05): smooth Catmull-Rom shapes (`Pen::blob` / `Pen::stroke`), swept-back hair cap + sideburns into a trimmed beard (`modi_hair`) with a grey rim for depth, skin ears between them, combed strands and beard flow lines. Head lags the eyes and drifts slightly (`modi_head`: parallax), chin drops while talking. Browline glasses (orange, 2026-12-05): heavy top bar, fine lower rim, arched bridge, soft glint every ~5 s. Moustache tips lift with a smile / speech; mouth opens with teeth and tongue.
 - Full portraits: head sways with gaze, bobs while talking.
 - Previews: `cargo test render_previews` → `.scratch/themed_*.png` and `themed_*_look.png` (gaze right + talking).
+
+## Dock anywhere (2026-12-06)
+
+- Pref `edge` in `%APPDATA%\deskpet\overlay.json`: `top` (default) | `bottom` | `left` | `right` | `free`. Right-click → **Position (or drag to any edge)**; drag snaps to the nearest edge within ~45 px (90 px to stay on the current one), else floating.
+- Two layouts in `overlay.rs`: **top** (notch + bar growing out of the edge, a "T") and **side** (tab against the left edge, bar hanging below it, one fillet). Bottom / Free mirror the top layout vertically, Right mirrors the side layout, all through `Pet::xf()`; face and text are never mirrored (`map_pt` / `map_rect`). Free = rounded all round, never tucks away in quiet mode.
+- Docked top uses the monitor edge (over the taskbar area); bottom / left / right use the work area (sits on the taskbar).
+- Quit now calls `win::hard_exit` (TerminateProcess): `std::process::exit` once hung in DLL teardown and left a frozen notch.
+
+## Cat and Dog faces (2026-12-06)
+
+Themed-eyes only (no portrait; "character" style shows them themed too, `Character::portrait()`): the original eyes tinted (cat green, dog dark brown) plus features in `chars.rs` (`cat_back/front`, `dog_back/front`).
+- Cat: ginger tabby head with cheek fluff, forehead + cheek stripes, pink-lined ears that perk when happy, droop when sad and flick one at a time every ~6.5 s, cream muzzle, pink nose, ω mouth (opens with tongue while talking), whiskers that twitch while talking. Slit pupils + glint painted **on the eyes only** (`on_eyes`, SourceAtop) so they blink / squint with them; pupils fade on happy ^ ^ eyes.
+- Dog: golden head, white blaze, brown patch round the right eye, floppy ears that swing while talking / happy, big shiny nose, smile; happy = open grin with a panting tongue. Glints on the dark eyes.
+- Both: darker fur rim, pink blush when happy. Previews: `cargo test render_previews -- --ignored` → `.scratch/themed_cat*.png`, `themed_dog*.png` (idle, look+talk, happy).

@@ -511,6 +511,8 @@ pub fn claude_line(persona: &str, name: &str) -> String {
         "modi" => "दोस्त, Claude को देखिए! Claude को आपकी ज़रूरत है।".to_string(),
         "allmight" => "Young man! Claude needs you! Go check on it!".to_string(),
         "prime" => "Friend, Claude needs you.".to_string(),
+        "cat" => "Meow! Claude needs you. Don't keep it waiting like you keep me waiting.".to_string(),
+        "dog" => "Woof woof! Claude needs you! Go go go!".to_string(),
         _ if name.is_empty() => "Claude needs you.".to_string(),
         _ => format!("{name}, Claude needs you."),
     }

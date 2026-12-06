@@ -64,7 +64,7 @@ pub struct Habit {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Prefs {
     pub name: String,
-    /// prime | allmight | modi | hype | bro | coach | butler | chill | kawaii
+    /// prime | allmight | modi | hype | bro | coach | butler | chill | kawaii | cat | dog
     pub personality: String,
     pub sounds: bool,
     pub voice: bool,
@@ -85,6 +85,10 @@ pub struct Prefs {
     /// (hair, helmet, beard); "classic" = vanilla eyes.
     #[serde(default = "default_face_style")]
     pub face_style: String,
+    /// On: unprompted pop-ups are spoken at most once per 20 min (bubble only otherwise).
+    /// Off: every pop-up is spoken. Check-ins, reminders and replies always speak.
+    #[serde(default)]
+    pub quiet_chatter: bool,
 }
 
 fn default_face_style() -> String {
@@ -118,6 +122,7 @@ impl Default for Prefs {
             voice_style: default_voice_style(),
             wake: true,
             face_style: default_face_style(),
+            quiet_chatter: false,
         }
     }
 }

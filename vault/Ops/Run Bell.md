@@ -1,13 +1,17 @@
 ---
 tags: [ops, runbook]
-updated: 2026-12-03
+updated: 2026-12-06
 ---
 
 # Run Bell
 
 Back to [[00 Home]] · Full guide in repo: `RUNNING.md`
 
-## Every boot
+## One click (2026-12-06)
+
+`C:\code\bell\Bell.bat` (or the **Bell** shortcut on the Desktop): turns the hotspot on, kills any old or frozen `bell.exe`, starts Bell. Extra args pass through (`Bell.bat --no-overlay`). Still power the robot yourself.
+
+## Every boot (by hand)
 
 1. **Hotspot on** (robot joins `BELLA 7347`): see [[Network and Hotspot]]
    ```powershell

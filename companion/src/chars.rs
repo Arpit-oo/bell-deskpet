@@ -1,4 +1,5 @@
-//! Character faces for the notch: All Might, Optimus Prime (helmet), Modi (caricature).
+//! Character faces for the notch: All Might, Optimus Prime (helmet), Modi (caricature),
+//! plus the Cat and Dog pets (themed eyes only: the original eyes with ears, nose, whiskers...).
 //! Vector art on the same tiny-skia layers as the eyes, driven by the face's state:
 //! blink, gaze, mood, beat and a talking amount (voice playing -> mouth / vents move).
 //!
@@ -14,6 +15,8 @@ pub enum Character {
     AllMight,
     Prime,
     Modi,
+    Cat,
+    Dog,
 }
 
 impl Character {
@@ -22,8 +25,15 @@ impl Character {
             "allmight" => Some(Character::AllMight),
             "prime" => Some(Character::Prime),
             "modi" => Some(Character::Modi),
+            "cat" => Some(Character::Cat),
+            "dog" => Some(Character::Dog),
             _ => None,
         }
+    }
+
+    /// Has a full portrait. The pets are themed eyes only: "character" style shows them themed.
+    pub fn portrait(self) -> bool {
+        !matches!(self, Character::Cat | Character::Dog)
     }
 }
 
@@ -161,6 +171,7 @@ pub fn draw(ch: Character, layer: &mut Pixmap, fx: &mut Pixmap, cx: f32, cy: f32
         Character::AllMight => all_might(layer, fx, cx, cy, k, a),
         Character::Prime => prime(layer, fx, cx, cy, k, a),
         Character::Modi => modi(layer, fx, cx, cy, k, a),
+        Character::Cat | Character::Dog => {} // no portrait: drawn as themed eyes
     }
 }
 
@@ -435,6 +446,8 @@ pub fn themed_tint(ch: Character) -> Option<[f32; 3]> {
         Character::Prime => Some([80.0, 222.0, 255.0]),
         Character::AllMight => Some([185.0, 228.0, 255.0]),
         Character::Modi => None,
+        Character::Cat => Some([156.0, 226.0, 92.0]), // green cat eyes (slit pupils drawn on top)
+        Character::Dog => Some([58.0, 36.0, 26.0]),   // dark puppy eyes (glints drawn on top)
     }
 }
 
@@ -444,6 +457,8 @@ pub fn themed_eye_scale(ch: Character) -> f32 {
         Character::AllMight => 0.72,
         Character::Modi => 0.88,
         Character::Prime => 0.92,
+        Character::Cat => 0.82,
+        Character::Dog => 0.8,
     }
 }
 
@@ -453,6 +468,8 @@ pub fn themed_brow(ch: Character) -> Option<[f32; 3]> {
         Character::Prime => None,
         Character::AllMight => Some([212.0, 146.0, 20.0]),
         Character::Modi => Some([214.0, 214.0, 212.0]),
+        Character::Cat => Some([150.0, 74.0, 24.0]),
+        Character::Dog => Some([112.0, 64.0, 32.0]),
     }
 }
 
@@ -544,7 +561,188 @@ pub fn themed_back(ch: Character, layer: &mut Pixmap, g: &EyeGeo, a: &Anim) {
                 p.oval(s * 124.0, -19.0, 7.5, 12.0, c(196, 142, 104));
             }
         }
+        Character::Cat => cat_back(layer, g, a),
+        Character::Dog => dog_back(layer, g, a),
     }
+}
+
+/// Paints on the eyes only (SourceAtop): slit pupils / glints that blink and squint with them.
+fn on_eyes(layer: &mut Pixmap, g: &EyeGeo, f: impl Fn(&mut Pen, f32, f32, f32)) {
+    let mut px = Pen { s: layer, cx: 0.0, cy: 0.0, k: 1.0, mode: BlendMode::SourceAtop };
+    for (ex, ew, eh) in [(g.lx, g.lw, g.lh), (g.rx, g.rw, g.rh)] {
+        f(&mut px, ex, ew, eh);
+    }
+    let _ = g.y;
+}
+
+/// One ear flicks every ~6.5 s (alternating sides): (left, right) 0..1.
+fn ear_flick(now: f32) -> (f32, f32) {
+    let period = 6500.0;
+    let t = (now % period) / 320.0;
+    let v = if t < 1.0 { (t * std::f32::consts::PI).sin() } else { 0.0 };
+    if ((now / period) as i64) % 2 == 0 { (v, 0.0) } else { (0.0, v) }
+}
+
+/// Rotate design points about a pivot (radians).
+fn rotate(pts: &[(f32, f32)], pivot: (f32, f32), ang: f32) -> Vec<(f32, f32)> {
+    let (sn, cs) = ang.sin_cos();
+    pts.iter()
+        .map(|&(x, y)| {
+            let (dx, dy) = (x - pivot.0, y - pivot.1);
+            (pivot.0 + dx * cs - dy * sn, pivot.1 + dx * sn + dy * cs)
+        })
+        .collect()
+}
+
+const CAT_FUR: (u8, u8, u8) = (238, 148, 58);
+
+fn cat_back(layer: &mut Pixmap, g: &EyeGeo, a: &Anim) {
+    let (cx, cy) = g.mid();
+    let k = g.k;
+    let fur = c(CAT_FUR.0, CAT_FUR.1, CAT_FUR.2);
+    let (stripe, cream, pink) = (c(186, 94, 30), c(255, 238, 214), c(255, 158, 176));
+    // Slit pupils: thin when calm, wide and round when happy / sparkly.
+    // Happy eyes squint into arcs: the pupil shrinks away there, the glint stays.
+    let dil = a.sparkles.min(1.0);
+    let show = (1.0 - a.joy * 1.4).clamp(0.0, 1.0);
+    on_eyes(layer, g, |px, ex, ew, eh| {
+        let x = ex + a.look_x * ew * 0.1;
+        if show > 0.05 {
+            px.oval(x, g.y, ew * (0.09 + 0.2 * dil) * show, eh * (0.42 - 0.06 * dil) * show, c(24, 34, 18));
+        }
+        px.oval(x + ew * 0.16, g.y - eh * 0.2, ew * 0.08, ew * 0.08, c(255, 255, 255));
+    });
+    let mut p = Pen { s: layer, cx, cy, k, mode: BlendMode::DestinationOver };
+    // Front to back. Blush when happy.
+    if a.joy > 0.2 {
+        for s in [-1.0f32, 1.0] {
+            p.oval(s * 70.0, 36.0, 14.0, 7.0, ca(255, 120, 140, 0.5 * a.joy));
+        }
+    }
+    // Muzzle puffs + chin
+    p.oval(-16.0, 46.0, 24.0, 16.0, cream);
+    p.oval(16.0, 46.0, 24.0, 16.0, cream);
+    p.oval(0.0, 58.0, 15.0, 10.0, cream);
+    // Tabby stripes: forehead and cheeks
+    p.poly(&[(-5.0, -76.0), (5.0, -76.0), (2.0, -58.0), (-2.0, -58.0)], stripe);
+    p.poly(&[(-26.0, -74.0), (-17.0, -75.0), (-18.0, -62.0), (-21.0, -62.0)], stripe);
+    p.poly(&[(26.0, -74.0), (17.0, -75.0), (18.0, -62.0), (21.0, -62.0)], stripe);
+    for s in [-1.0f32, 1.0] {
+        p.poly(&[(s * 134.0, -6.0), (s * 108.0, 0.0), (s * 133.0, 4.0)], stripe);
+        p.poly(&[(s * 136.0, 10.0), (s * 112.0, 16.0), (s * 135.0, 20.0)], stripe);
+    }
+    // Ears: perk up when happy, fold when sad, one flicks now and then.
+    let (fl, fr) = ear_flick(a.now);
+    let lift = a.joy * 5.0 - a.sad * 14.0;
+    for (s, f) in [(-1.0f32, fl), (1.0, fr)] {
+        let tip = (s * (102.0 + 12.0 * f + a.sad * 10.0), -98.0 + 10.0 * f - lift);
+        p.poly(&[(s * 116.0, -42.0), (tip.0 - s * 3.0, tip.1 + 13.0), (s * 68.0, -63.0)], pink);
+        p.poly(&[(s * 130.0, -30.0), tip, (s * 56.0, -66.0)], fur);
+        // darker rim behind the ear
+        p.poly(&[(s * 135.0, -27.0), (tip.0 + s * 2.5, tip.1 - 4.0), (s * 52.0, -68.0)], c(178, 96, 34));
+    }
+    // Head with cheek fluff
+    let head = mirrored(&[
+        (0.0, -76.0), (50.0, -73.0), (92.0, -60.0), (118.0, -36.0), (130.0, -4.0), (134.0, 18.0), (148.0, 28.0),
+        (132.0, 36.0), (142.0, 50.0), (116.0, 58.0), (86.0, 78.0), (44.0, 90.0), (0.0, 94.0),
+    ]);
+    p.blob(&[&head], fur);
+    p.blob(&[&grow(&head, 1.025, 1.5)], c(178, 96, 34)); // rim for depth
+}
+
+/// Slightly bigger copy of a design outline (for a darker rim drawn behind it).
+fn grow(v: &[(f32, f32)], f: f32, dy: f32) -> Vec<(f32, f32)> {
+    v.iter().map(|&(x, y)| (x * f, y * f + dy)).collect()
+}
+
+fn dog_back(layer: &mut Pixmap, g: &EyeGeo, a: &Anim) {
+    let (cx, cy) = g.mid();
+    let k = g.k;
+    let (fur, ear, cream, patch) = (c(226, 172, 98), c(132, 80, 42), c(252, 242, 226), c(160, 100, 52));
+    // Glints on the dark eyes: big one up-left, small one low-right.
+    on_eyes(layer, g, |px, ex, ew, eh| {
+        let x = ex + a.look_x * ew * 0.08;
+        px.oval(x - ew * 0.16, g.y - eh * 0.2, ew * 0.15, ew * 0.15, c(255, 255, 255));
+        px.oval(x + ew * 0.17, g.y + eh * 0.12, ew * 0.07, ew * 0.07, c(255, 255, 255));
+    });
+    let mut p = Pen { s: layer, cx, cy, k, mode: BlendMode::DestinationOver };
+    if a.joy > 0.2 {
+        for s in [-1.0f32, 1.0] {
+            p.oval(s * 70.0, 38.0, 13.0, 7.0, ca(255, 120, 140, 0.45 * a.joy));
+        }
+    }
+    p.oval(0.0, 52.0, 50.0, 33.0, cream); // muzzle
+    p.oval(0.0, 60.0, 30.0, 26.0, cream); // chin
+    p.poly(&[(-10.0, -84.0), (10.0, -84.0), (6.0, -34.0), (14.0, 22.0), (-14.0, 22.0), (-6.0, -34.0)], cream); // blaze
+    {
+        // brown patch round the right eye
+        let mut px = Pen { s: layer, cx: 0.0, cy: 0.0, k: 1.0, mode: BlendMode::DestinationOver };
+        px.oval(g.rx + 2.0 * k, g.y - 4.0 * k, g.rw / 2.0 + 15.0 * k, g.rh / 2.0 + 13.0 * k, patch);
+    }
+    let mut p = Pen { s: layer, cx, cy, k, mode: BlendMode::DestinationOver };
+    // Floppy ears: swing while talking / happy, droop when sad.
+    let swing = (a.now / 150.0).sin() * (0.12 * a.talk + 0.08 * a.joy) + 0.12 * a.sad;
+    for s in [-1.0f32, 1.0] {
+        let half = [(92.0, -72.0), (124.0, -74.0), (150.0, -42.0), (158.0, 2.0), (150.0, 46.0), (132.0, 62.0), (114.0, 50.0), (108.0, 10.0), (100.0, -36.0)];
+        let pts: Vec<(f32, f32)> = half.iter().map(|&(x, y)| (s * x, y)).collect();
+        let pts = rotate(&pts, (s * 106.0, -70.0), -s * swing);
+        p.blob(&[&pts], ear);
+        p.blob(&[&grow(&pts, 1.02, 1.5)], c(92, 52, 26)); // ear rim
+    }
+    let head = mirrored(&[(0.0, -84.0), (56.0, -80.0), (98.0, -62.0), (118.0, -26.0), (118.0, 20.0), (104.0, 58.0), (66.0, 84.0), (0.0, 94.0)]);
+    p.blob(&[&head], fur);
+    p.blob(&[&grow(&head, 1.025, 1.5)], c(176, 120, 60));
+}
+
+fn cat_front(layer: &mut Pixmap, g: &EyeGeo, a: &Anim) {
+    let (cx, cy) = g.mid();
+    let mut p = Pen { s: layer, cx, cy, k: g.k, mode: SS };
+    let ink = c(96, 42, 30);
+    let m = a.mouth;
+    if m > 0.08 {
+        p.blob(&[&mirrored(&[(0.0, 40.0), (9.0, 42.0), (7.0, 48.0 + m * 7.0), (0.0, 51.0 + m * 9.0)])], c(110, 30, 40));
+        p.oval(0.0, 47.0 + m * 7.0, 5.0, 2.5 + m * 2.0, c(240, 120, 140));
+    }
+    // ω mouth under the nose (corners lift when happy)
+    p.line(0.0, 31.0, 0.0, 38.0, 2.0, ink);
+    for s in [-1.0f32, 1.0] {
+        p.stroke(&[(0.0, 37.0), (s * 3.5, 43.0), (s * 9.0, 44.5), (s * 14.0, 40.0 - a.joy * 2.5)], 2.2, ink);
+    }
+    // nose
+    p.blob(&[&mirrored(&[(0.0, 22.0), (11.5, 22.5), (6.5, 30.0), (0.0, 34.0)])], c(255, 140, 162));
+    p.oval(-3.5, 25.0, 3.0, 1.5, ca(255, 255, 255, 0.7));
+    // whiskers: twitch while talking, drift slowly otherwise
+    let wig = (a.now / 90.0).sin() * 2.5 * a.talk + (a.now / 1300.0).sin();
+    for s in [-1.0f32, 1.0] {
+        for (i, dy) in [-9.0f32, 0.0, 9.0].iter().enumerate() {
+            let y0 = 39.0 + i as f32 * 3.5;
+            p.line(s * 24.0, y0, s * 106.0, y0 + dy * 1.5 - wig, 1.3, ca(255, 250, 240, 0.9));
+        }
+    }
+}
+
+fn dog_front(layer: &mut Pixmap, g: &EyeGeo, a: &Anim) {
+    let (cx, cy) = g.mid();
+    let mut p = Pen { s: layer, cx, cy, k: g.k, mode: SS };
+    let ink = c(44, 28, 24);
+    let m = a.mouth;
+    // Mouth opens with the voice; happy = open grin, tongue out, panting.
+    let open = (a.joy * 0.7).max(m);
+    if open > 0.08 {
+        let d = 8.0 + open * 12.0;
+        p.blob(&[&mirrored(&[(0.0, 42.0), (14.0, 43.0), (21.0, 45.0), (12.0, 45.0 + d * 0.8), (0.0, 46.0 + d)])], c(96, 28, 34));
+        let bob = if a.joy > 0.3 { (a.now / 130.0).sin().abs() * 4.0 * a.joy } else { 0.0 };
+        let tl = 10.0 + open * 10.0 + bob;
+        p.blob(&[&mirrored(&[(0.0, 47.0), (9.0, 48.0), (10.0, 47.0 + tl * 0.7), (0.0, 47.0 + tl)])], c(240, 110, 130));
+        p.line(0.0, 50.0, 0.0, 45.0 + tl * 0.8, 1.3, c(200, 80, 100));
+    }
+    p.line(0.0, 35.0, 0.0, 43.0, 2.4, ink);
+    for s in [-1.0f32, 1.0] {
+        p.stroke(&[(0.0, 42.0), (s * 8.0, 46.0), (s * 17.0, 45.0), (s * 24.0, 40.0 - a.joy * 3.0)], 2.4, ink);
+    }
+    // Big shiny nose
+    p.blob(&[&mirrored(&[(0.0, 20.0), (18.0, 21.0), (14.0, 32.0), (0.0, 37.0)])], c(34, 26, 26));
+    p.oval(-6.0, 25.0, 5.5, 2.6, ca(255, 255, 255, 0.45));
 }
 
 /// In front of the eyes: faceplate / grin / glasses, moustache. Replaces the idle mouth.
@@ -552,6 +750,8 @@ pub fn themed_front(ch: Character, layer: &mut Pixmap, fx: &mut Pixmap, g: &EyeG
     let (cx, cy) = g.mid();
     let k = g.k;
     match ch {
+        Character::Cat => cat_front(layer, g, a),
+        Character::Dog => dog_front(layer, g, a),
         Character::Prime => {
             let (silver, silver_dk) = (c(204, 210, 218), c(140, 148, 160));
             let mut p = Pen { s: layer, cx, cy, k, mode: SS };
@@ -702,8 +902,18 @@ mod tests {
     #[ignore = "writes .scratch/*.png for eyeballing: cargo test render_previews -- --ignored"]
     fn render_previews() {
         let out = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../.scratch");
-        for (name, ch) in [("allmight", Character::AllMight), ("prime", Character::Prime), ("modi", Character::Modi)] {
+        let all = [
+            ("allmight", Character::AllMight),
+            ("prime", Character::Prime),
+            ("modi", Character::Modi),
+            ("cat", Character::Cat),
+            ("dog", Character::Dog),
+        ];
+        for (name, ch) in all {
             for (tag, talk, joy) in [("idle", 0.0, 0.0), ("talk", 1.0, 1.0)] {
+                if !ch.portrait() {
+                    break;
+                }
                 let mut layer = Pixmap::new(360, 220).unwrap();
                 layer.fill(Color::from_rgba8(0, 0, 0, 255));
                 let mut fx = Pixmap::new(360, 220).unwrap();
@@ -742,6 +952,22 @@ mod tests {
                 bg.draw_pixmap(0, 0, l.as_ref(), &tiny_skia::PixmapPaint::default(), tiny_skia::Transform::identity(), None);
             }
             bg.save_png(out.join(format!("themed_{name}_look.png"))).unwrap();
+            // Happy (joy: blush, perked ears, tongue / wide pupils), not talking.
+            face.set_gaze(None);
+            face.set_talking(false);
+            face.set_mood(crate::face::Mood::Happy);
+            for t in 320..440 {
+                face.update(t as f32 * 16.0 + 3000.0);
+            }
+            let mut layer = Pixmap::new(360, 240).unwrap();
+            let mut fx = Pixmap::new(360, 240).unwrap();
+            face.draw(&mut layer, &mut fx, 180.0, 126.0, 0.9);
+            let mut bg = Pixmap::new(360, 240).unwrap();
+            bg.fill(Color::from_rgba8(0, 0, 0, 255));
+            for l in [&layer, &fx] {
+                bg.draw_pixmap(0, 0, l.as_ref(), &tiny_skia::PixmapPaint::default(), tiny_skia::Transform::identity(), None);
+            }
+            bg.save_png(out.join(format!("themed_{name}_happy.png"))).unwrap();
         }
     }
 }

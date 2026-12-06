@@ -12,6 +12,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod activity;
+mod audio_out;
 mod ai;
 mod commands;
 mod hindi;
@@ -341,7 +342,8 @@ fn run(cfg: Config) {
             s.text = prime::vary_opener(hype.persona(), &s.text);
             log(&format!("say [{}]: {}", s.mood, s.text));
             pending_say = Some((s, now));
-            pending_chatter = true;
+            // Check-ins and milestones always speak; other hype lines are rate-limited chatter.
+            pending_chatter = !hype.take_urgent();
         }
         // ---- everyday app: prefs, stats, app events, reminders, habits, focus ----
         let lt = win::local_now();
@@ -449,7 +451,12 @@ fn run(cfg: Config) {
                     device.send_claude(&state, &project);
                     if prefs.sounds {
                         match state.as_str() {
-                            "waiting" => sound::play(sound::Sound::ClaudeWait),
+                            // The pets call you themselves: the cat meows, the dog barks.
+                            "waiting" => sound::play(match prefs.personality.as_str() {
+                                "cat" => sound::Sound::Meow,
+                                "dog" => sound::Sound::Bark,
+                                _ => sound::Sound::ClaudeWait,
+                            }),
                             "done" => sound::play(sound::Sound::ClaudeDone),
                             _ => {}
                         }
@@ -669,9 +676,12 @@ fn run(cfg: Config) {
                 if prefs.sounds {
                     sound::play(s.sound);
                 }
-                // Unprompted pop-ups (hype lines) are SPOKEN at most once per 20 min; otherwise
-                // bubble only. Reminders, task done, replies and Claude alerts always speak.
-                let quiet = pending_chatter && chatter_spoken_at.is_some_and(|t| now.duration_since(t) < Duration::from_secs(20 * 60));
+                // Settings → "Quiet pop-ups" on: unprompted hype lines are SPOKEN at most once per
+                // 20 min, otherwise bubble only. Off: all spoken. Check-ins, milestones, reminders,
+                // task done, replies and Claude alerts always speak.
+                let quiet = prefs.quiet_chatter
+                    && pending_chatter
+                    && chatter_spoken_at.is_some_and(|t| now.duration_since(t) < Duration::from_secs(20 * 60));
                 if prefs.voice && !quiet {
                     sound::speak(&s.text);
                     if pending_chatter {

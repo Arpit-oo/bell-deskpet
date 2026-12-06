@@ -205,6 +205,7 @@ pub fn set_muted(m: bool) {
 /// Cuts Bell off mid-sentence and drops anything queued.
 pub fn stop() {
     GEN.fetch_add(1, Ordering::Relaxed);
+    crate::audio_out::stop();
     unsafe {
         windows_sys::Win32::Media::Audio::PlaySoundW(std::ptr::null(), std::ptr::null_mut(), 0);
     }
@@ -508,7 +509,7 @@ pub fn speak_with(text: &str, on_start: Option<Box<dyn FnOnce() + Send>>) {
             if GEN.load(Ordering::Relaxed) == gen && !muted() {
                 SPEAKING.store(true, Ordering::Relaxed);
                 fire();
-                crate::sound::play_wav_sync(&wav);
+                crate::sound::play_wav_sync(&wav, &|| GEN.load(Ordering::Relaxed) != gen || muted());
                 SPEAKING.store(false, Ordering::Relaxed);
                 if let Ok(mut t) = SPOKE_AT.lock() {
                     *t = Some(std::time::Instant::now());
