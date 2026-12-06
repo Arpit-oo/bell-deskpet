@@ -187,12 +187,14 @@ static void renderTop(uint32_t now) {
       const bool hasTint = themed && themedTint(g_char, tint);
       const bool hasBrow = themed && themedBrow(g_char, brow);
       eyes.setTint(hasTint, tint, hasBrow, brow);
-      eyes.setMouth(!themed);
+      // Vanilla eyes + a pet persona: pet touches (cat pupils / whiskers, dog tongue) replace the mouth.
+      const bool petVanilla = g_faceStyle == 2 && g_char != Character::None && !hasPortrait(g_char);
+      eyes.setMouth(!themed && !petVanilla);
       eyes.setEyeScale(themed ? themedEyeScale(g_char) : 1.0f);
       // Themed faces need head room on the 150 px canvas: a bit smaller overall.
       const float k = themed ? 0.78f : es;
       CharAnim a{};
-      if (themed) {
+      if (themed || petVanilla) {
         a = g_charFace.anim(brain.currentMood(), now);
         a.joy = max(a.joy, eyes.expr().happy);  // laugh / love also lift moustache, wobble antennae
       }
@@ -205,6 +207,9 @@ static void renderTop(uint32_t now) {
         drawThemedBack(top, g_char, eyes.geo(), k, a);
         PHASE(10);
         drawThemedFront(top, g_char, eyes.geo(), k, a);
+      } else if (petVanilla) {
+        // Smaller than the eyes so the tongue / whiskers fit the 150 px canvas.
+        drawPetVanilla(top, g_char, eyes.geo(), k * 0.74f, a, g_settings.eyeColor);
       }
     }
     drawClaudeBadge(now);

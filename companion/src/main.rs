@@ -415,6 +415,11 @@ fn run(cfg: Config) {
                 crate::log(&format!("dialogue: {e}"));
             }
         }
+        if let Some(p) = overlay::take_persona_pick() {
+            let mut sh = shared.lock().unwrap();
+            prime::apply_persona(&mut sh.store.prefs, &p, false);
+            sh.store.save();
+        }
         if let Some(f) = overlay::take_face_pick() {
             let mut sh = shared.lock().unwrap();
             sh.store.prefs.face_style = f;

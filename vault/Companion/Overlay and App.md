@@ -75,3 +75,8 @@ Themed-eyes only (no portrait; "character" style shows them themed too, `Charact
 - Cat: ginger tabby head with cheek fluff, forehead + cheek stripes, pink-lined ears that perk when happy, droop when sad and flick one at a time every ~6.5 s, cream muzzle, pink nose, ω mouth (opens with tongue while talking), whiskers that twitch while talking. Slit pupils + glint painted **on the eyes only** (`on_eyes`, SourceAtop) so they blink / squint with them; pupils fade on happy ^ ^ eyes.
 - Dog: golden head, white blaze, brown patch round the right eye, floppy ears that swing while talking / happy, big shiny nose, smile; happy = open grin with a panting tongue. Glints on the dark eyes.
 - Both: darker fur rim, pink blush when happy. Previews: `cargo test render_previews -- --ignored` → `.scratch/themed_cat*.png`, `themed_dog*.png` (idle, look+talk, happy).
+
+### Vanilla eyes for the pets + Personality menu (2026-12-06)
+
+- **Vanilla eyes** (`face_style` classic) with cat / dog keep a hint of the pet, in the eye colour (`chars::vanilla_pet`, `Face::set_pet`): cat = black slit pupils on the eyes (fade on happy eyes), pointed ear outlines that flick, pink nose, ω mouth, whiskers; dog = round puppy pupils with a glint, floppy ear outlines that swing, nose, smile and a **tongue that always sticks out** (bobs slowly, pants when happy / talking). Previews: `.scratch/vanilla_cat_*.png`, `vanilla_dog_*.png`.
+- Right-click → **Personality**: every persona, grouped characters / styles / **Animals** (Cat, Dog). Goes through `prime::apply_persona` (same as the app: character → its trained voice, plain persona → Kokoro default).

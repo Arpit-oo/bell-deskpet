@@ -9,6 +9,7 @@ Back to [[00 Home]] · Newest first. Add a line for every choice someone might l
 
 | Date | Decision | Why |
 |---|---|---|
+| 2026-12-06 | Vanilla eyes get pet touches (cat pupils + whiskers, dog tongue) instead of staying plain | Arpit wanted the pet to show in vanilla mode too |
 | 2026-12-06 | Notch docks to any edge or floats; bottom/right are mirrors of the top/side layouts | One drawing path per layout, face and text stay upright |
 | 2026-12-06 | Quit uses TerminateProcess (`win::hard_exit`) | `process::exit` hung in DLL teardown and left a frozen notch |
 | 2026-12-06 | Cat and Dog are themed eyes only, no portrait | Arpit: "just face is fine"; keeps the eyes' animations |

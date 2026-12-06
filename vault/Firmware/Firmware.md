@@ -93,3 +93,4 @@ Themed Modi ported from `chars.rs`: `Pen::blob` (Catmull-Rom fill, 4 samples/seg
 ## Cat and Dog (2026-12-06)
 
 `persona: "cat" | "dog"` → `Character::Cat/Dog` (`character.cpp` `catBack/catFront/dogBack/dogFront`, same designs as `chars.rs`). No portrait (`hasPortrait()`): the character style draws them as themed eyes. `Pen.over` paints only on already-drawn pixels (slit pupils / glints on the eyes, like SourceAtop); `Pen::lineOn` anti-aliases whiskers against fur instead of black. `CharAnim.sad` droops the ears. Flash 86.4%, RAM 21.5%. Flashed OTA to 192.168.137.171.
+Vanilla eyes (face `classic`) + cat / dog: `drawPetVanilla` (same as `chars::vanilla_pet`), drawn at `k * 0.74` so the tongue and whiskers fit the 150 px canvas, eye colour = `g_settings.eyeColor`, eyes' own mouth off.

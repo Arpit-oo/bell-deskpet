@@ -63,6 +63,30 @@ pub fn take_face_pick() -> Option<String> {
     FACE_PICK.lock().ok()?.take()
 }
 
+/// Personality picked from the menu, drained by the main loop.
+static PERSONA_PICK: Mutex<Option<String>> = Mutex::new(None);
+pub fn take_persona_pick() -> Option<String> {
+    PERSONA_PICK.lock().ok()?.take()
+}
+
+/// Menu groups: characters (trained voices), styles, animals. "" = separator.
+const PERSONAS: [(&str, &str); 14] = [
+    ("Prime", "prime"),
+    ("All Might", "allmight"),
+    ("Modi", "modi"),
+    ("", ""),
+    ("Hype", "hype"),
+    ("Bro", "bro"),
+    ("Coach", "coach"),
+    ("Butler", "butler"),
+    ("Chill", "chill"),
+    ("Kawaii", "kawaii"),
+    ("", ""),
+    ("Animals:", ""),
+    ("Cat (meows for Claude)", "cat"),
+    ("Dog (barks for Claude)", "dog"),
+];
+
 const FACES: [(&str, &str); 3] = [("Character face", "character"), ("Themed eyes (original + features)", "themed"), ("Vanilla eyes", "classic")];
 const EYE_THEMES: [(&str, &str); 6] =
     [("Ice blue", "ice"), ("Mint", "mint"), ("Sunset orange", "sunset"), ("Sakura pink", "sakura"), ("Matrix green", "matrix"), ("White", "mono")];
@@ -1126,6 +1150,7 @@ impl Pet {
         const DLG_NEXT: usize = 260;
         const DLG0: usize = 261; // + index into the persona's dialogues (up to 30)
         const POS0: usize = 300; // + index into EDGES
+        const PERS0: usize = 320; // + index into PERSONAS
         const VOICES: [(&str, &str); 8] = [
             ("Onyx - deep, commanding", "am_onyx"),
             ("Fenrir - bold", "am_fenrir"),
@@ -1218,6 +1243,17 @@ impl Pet {
             }
             AppendMenuW(fmenu, MF_STRING | MF_POPUP, amenu as usize, wide("Play animation on robot").as_ptr());
             AppendMenuW(m, MF_STRING | MF_POPUP, fmenu as usize, wide("Face").as_ptr());
+            let pmenu = CreatePopupMenu();
+            for (i, (name, id)) in PERSONAS.iter().enumerate() {
+                if name.is_empty() {
+                    AppendMenuW(pmenu, MF_SEPARATOR, 0, std::ptr::null());
+                } else if id.is_empty() {
+                    AppendMenuW(pmenu, MF_STRING | MF_GRAYED, 0, wide(name).as_ptr());
+                } else {
+                    AppendMenuW(pmenu, MF_STRING | if *id == self.persona { MF_CHECKED } else { 0 }, PERS0 + i, wide(name).as_ptr());
+                }
+            }
+            AppendMenuW(m, MF_STRING | MF_POPUP, pmenu as usize, wide("Personality").as_ptr());
             AppendMenuW(m, MF_SEPARATOR, 0, std::ptr::null());
             AppendMenuW(m, MF_STRING, OPEN, wide("Open Bell app").as_ptr());
             AppendMenuW(m, MF_SEPARATOR, 0, std::ptr::null());
@@ -1270,6 +1306,11 @@ impl Pet {
                     let next = if cur == "commanding" { "natural" } else { "commanding" };
                     if let Ok(mut p) = VOICE_PICK.lock() {
                         *p = Some((String::new(), next.to_string()));
+                    }
+                }
+                c if (PERS0..PERS0 + PERSONAS.len()).contains(&c) && !PERSONAS[c - PERS0].1.is_empty() => {
+                    if let Ok(mut p) = PERSONA_PICK.lock() {
+                        *p = Some(PERSONAS[c - PERS0].1.to_string());
                     }
                 }
                 c if (FACE0..FACE0 + FACES.len()).contains(&c) => {
@@ -1516,6 +1557,8 @@ impl Pet {
             let portrait = ch.filter(|c| c.portrait());
             self.face.set_character(if as_char { portrait } else { None });
             self.face.set_themed(if style == "themed" || (as_char && portrait.is_none()) { ch } else { None });
+            // Vanilla eyes keep a hint of the pet: cat pupils + whiskers, dog tongue.
+            self.face.set_pet(if style == "classic" { ch.filter(|c| !c.portrait()) } else { None });
         }
         self.face.set_talking(crate::voice::is_speaking());
         self.face.update(now);

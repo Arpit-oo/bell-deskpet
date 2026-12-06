@@ -611,6 +611,72 @@ void dogFront(TFT_eSprite &s, const EyeGeo &g, float k, const CharAnim &a) {
   p.oval(-6, 25, 5.5f, 2.6f, rgb(150, 146, 146));
 }
 
+void drawPetVanilla(TFT_eSprite &s, Character c, const EyeGeo &g, float k, const CharAnim &a, uint16_t col) {
+  const float ex[2] = {g.lx, g.rx}, ew[2] = {g.lw, g.rw}, eh[2] = {g.lh, g.rh};
+  Pen e{s, 0, 0, 1, false, true};
+  Pen p{s, (g.lx + g.rx) / 2.0f, g.y, k};
+  float xy[12];
+  if (c == Character::Cat) {
+    const float show = constrain(1.0f - a.joy * 1.4f, 0.0f, 1.0f), dil = min(1.0f, a.sparkles);
+    if (show > 0.05f)
+      for (int i = 0; i < 2; i++)
+        e.oval(ex[i] + a.lookX * ew[i] * 0.1f, g.y, ew[i] * (0.1f + 0.18f * dil) * show, eh[i] * 0.4f * show, TFT_BLACK);
+    float fl, fr;
+    earFlick(a.now, fl, fr);
+    for (int sd = -1; sd <= 1; sd += 2) {
+      const float f = sd < 0 ? fl : fr, tx = sd * (128 + 8 * f), ty = -96 + 8 * f - a.joy * 3;
+      p.poly({sd * 142.0f, -40, tx, ty, sd * 100.0f, -62}, rgb(90, 42, 54));
+      p.line(sd * 142.0f, -40, tx, ty, 4, col);
+      p.line(tx, ty, sd * 100.0f, -62, 4, col);
+    }
+    const float nose[4][2] = {{0, 48}, {9.5f, 48.5f}, {5, 55.5f}, {0, 58.5f}};
+    p.blob(xy, mirrorInto(xy, nose, 4), rgb(255, 150, 175));
+    if (a.mouth > 0.08f) p.oval(0, 67 + a.mouth * 3, 5.5f, 2 + a.mouth * 4.5f, col);
+    for (int sd = -1; sd <= 1; sd += 2) {
+      const float pts[8] = {0, 57.5f, sd * 4.0f, 64, sd * 10.0f, 65, sd * 16.0f, 60 - a.joy * 2.5f};
+      p.curve(pts, 4, 3, col);
+    }
+    const float wig = sinf(a.now / 90.0f) * 2.5f * a.talk + sinf(a.now / 1300.0f);
+    for (int sd = -1; sd <= 1; sd += 2)
+      for (int i = 0; i < 3; i++) {
+        const float y0 = 59 + i * 3.5f;
+        p.line(sd * 34.0f, y0, sd * 122.0f, y0 + (i - 1) * 7.0f - wig, 2, col);
+      }
+  } else if (c == Character::Dog) {
+    for (int i = 0; i < 2; i++) {
+      const float x = ex[i] + a.lookX * ew[i] * 0.1f;
+      e.oval(x, g.y + eh[i] * 0.04f, ew[i] * 0.3f, ew[i] * 0.3f, TFT_BLACK);
+      e.oval(x - ew[i] * 0.1f, g.y - eh[i] * 0.08f, ew[i] * 0.09f, ew[i] * 0.09f, TFT_WHITE);
+    }
+    const float swing = sinf(a.now / 150.0f) * (0.1f * a.talk + 0.06f * a.joy);
+    static const float half[8][2] = {{110, -58}, {128, -56}, {142, -28}, {144, 8}, {134, 30}, {122, 22}, {116, -10}, {110, -58}};
+    for (int sd = -1; sd <= 1; sd += 2) {
+      const float ang = -sd * swing, sn = sinf(ang), cs = cosf(ang), pvx = sd * 118.0f, pvy = -56;
+      float pts[16];
+      for (int i = 0; i < 8; i++) {
+        const float dx = sd * half[i][0] - pvx, dy = half[i][1] - pvy;
+        pts[2 * i] = pvx + dx * cs - dy * sn;
+        pts[2 * i + 1] = pvy + dx * sn + dy * cs;
+      }
+      p.curve(pts, 8, 4, col);
+    }
+    const float nose[4][2] = {{0, 45}, {13, 46}, {8.5f, 54}, {0, 58}};
+    p.blob(xy, mirrorInto(xy, nose, 4), col);
+    p.line(0, 57, 0, 62, 3, col);
+    // Tongue always out; pants faster when happy or talking.
+    const float pant = min(1.0f, a.joy + a.talk);
+    const float bob = fabsf(sinf(a.now / (pant > 0.3f ? 120.0f : 600.0f))) * (1.5f + 3.5f * pant);
+    const float tl = 15 + bob + a.mouth * 3;
+    const float tongue[4][2] = {{0, 62}, {9.5f, 62.5f}, {10.5f, 62 + tl * 0.7f}, {0, 62 + tl}};
+    p.blob(xy, mirrorInto(xy, tongue, 4), rgb(255, 120, 140));
+    p.lineOn(0, 64, 0, 61 + tl * 0.75f, 1.6f, rgb(205, 80, 100), rgb(255, 120, 140));
+    for (int sd = -1; sd <= 1; sd += 2) {
+      const float pts[8] = {0, 62, sd * 9.0f, 66, sd * 19.0f, 65, sd * 27.0f, 59 - a.joy * 2};
+      p.curve(pts, 4, 3, col);
+    }
+  }
+}
+
 // Drawn AFTER the eyes, filling only what is still black (front-to-back order).
 void drawThemedBack(TFT_eSprite &s, Character c, const EyeGeo &g, float k, const CharAnim &a) {
   const float cx = (g.lx + g.rx) / 2.0f, cy = g.y;

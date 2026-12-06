@@ -365,18 +365,9 @@ fn handle(mut req: Request, shared: &SharedRef, tx: &Sender<AppEvent>, proxy: &u
                     }
                 }
                 sh.store.prefs = serde_json::from_value(prefs).map_err(|_| "bad prefs")?;
-                // Picking a character persona in the app also picks its trained voice (if installed).
-                if let Some(p) = body["personality"].as_str().filter(|p| crate::prime::is_character(p)) {
-                    if crate::voice::rvc_voices().iter().any(|(id, _)| id == p) {
-                        sh.store.prefs.voice_name = format!("rvc:{p}");
-                        sh.store.prefs.voice = true;
-                    }
-                } else if let Some(p) = body["personality"].as_str() {
-                    // A plain persona can't keep a character's trained voice (the main loop would
-                    // flip the persona straight back): switch to a fitting Kokoro voice.
-                    if body.get("voice_name").is_none() && crate::prime::persona_for_voice(&sh.store.prefs.voice_name).is_some() {
-                        sh.store.prefs.voice_name = crate::prime::default_voice(p).to_string();
-                    }
+                // Persona and voice move together (character -> its trained voice, plain -> Kokoro).
+                if let Some(p) = body["personality"].as_str() {
+                    crate::prime::apply_persona(&mut sh.store.prefs, p, body.get("voice_name").is_some());
                 }
             }
             (Method::Post, "/api/focus") => {

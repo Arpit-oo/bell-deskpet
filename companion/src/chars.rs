@@ -694,6 +694,79 @@ fn dog_back(layer: &mut Pixmap, g: &EyeGeo, a: &Anim) {
     p.blob(&[&grow(&head, 1.025, 1.5)], c(176, 120, 60));
 }
 
+/// Vanilla eyes, pet touches only, in the eye colour `col`:
+/// cat = slit pupils, little ears, nose, ω mouth, whiskers; dog = puppy pupils, floppy ear
+/// outlines, nose, smile and a tongue that always sticks out (pants when happy / talking).
+/// Kept within y <= 74 design units so the robot's 150 px canvas fits it too.
+pub fn vanilla_pet(ch: Character, layer: &mut Pixmap, g: &EyeGeo, a: &Anim, col: Color) {
+    let (cx, cy) = g.mid();
+    let mut cola = col;
+    cola.apply_opacity(0.85);
+    match ch {
+        Character::Cat => {
+            let show = (1.0 - a.joy * 1.4).clamp(0.0, 1.0);
+            let dil = a.sparkles.min(1.0);
+            if show > 0.05 {
+                on_eyes(layer, g, |px, ex, ew, eh| {
+                    let x = ex + a.look_x * ew * 0.1;
+                    px.oval(x, g.y, ew * (0.1 + 0.18 * dil) * show, eh * 0.4 * show, c(0, 0, 0));
+                });
+            }
+            let mut p = Pen { s: layer, cx, cy, k: g.k, mode: SS };
+            // little pointed ears over the outer eye corners; one flicks now and then
+            let (fl, fr) = ear_flick(a.now);
+            for (s, f) in [(-1.0f32, fl), (1.0, fr)] {
+                let tip = (s * (128.0 + 8.0 * f), -96.0 + 8.0 * f - a.joy * 3.0);
+                let base = [(s * 142.0, -40.0), tip, (s * 100.0, -62.0)];
+                p.poly(&base, ca(255, 150, 175, 0.35)); // faint pink inside
+                p.line(base[0].0, base[0].1, tip.0, tip.1, 4.0, cola);
+                p.line(tip.0, tip.1, base[2].0, base[2].1, 4.0, cola);
+            }
+            p.blob(&[&mirrored(&[(0.0, 48.0), (9.5, 48.5), (5.0, 55.5), (0.0, 58.5)])], c(255, 150, 175));
+            if a.mouth > 0.08 {
+                p.oval(0.0, 67.0 + a.mouth * 3.0, 5.5, 2.0 + a.mouth * 4.5, col);
+            }
+            for s in [-1.0f32, 1.0] {
+                p.stroke(&[(0.0, 57.5), (s * 4.0, 64.0), (s * 10.0, 65.0), (s * 16.0, 60.0 - a.joy * 2.5)], 3.0, col);
+            }
+            let wig = (a.now / 90.0).sin() * 2.5 * a.talk + (a.now / 1300.0).sin();
+            for s in [-1.0f32, 1.0] {
+                for (i, dy) in [-5.0f32, 0.0, 5.0].iter().enumerate() {
+                    let y0 = 59.0 + i as f32 * 3.5;
+                    p.line(s * 34.0, y0, s * 122.0, y0 + dy * 1.4 - wig, 2.0, cola);
+                }
+            }
+        }
+        Character::Dog => {
+            // big round puppy pupils with a glint (on the eyes only, so they blink with them)
+            on_eyes(layer, g, |px, ex, ew, eh| {
+                let x = ex + a.look_x * ew * 0.1;
+                px.oval(x, g.y + eh * 0.04, ew * 0.3, ew * 0.3, c(0, 0, 0));
+                px.oval(x - ew * 0.1, g.y - eh * 0.08, ew * 0.09, ew * 0.09, c(255, 255, 255));
+            });
+            let mut p = Pen { s: layer, cx, cy, k: g.k, mode: SS };
+            let swing = (a.now / 150.0).sin() * (0.1 * a.talk + 0.06 * a.joy);
+            for s in [-1.0f32, 1.0] {
+                let half = [(110.0, -58.0), (128.0, -56.0), (142.0, -28.0), (144.0, 8.0), (134.0, 30.0), (122.0, 22.0), (116.0, -10.0), (110.0, -58.0)];
+                let pts: Vec<(f32, f32)> = half.iter().map(|&(x, y)| (s * x, y)).collect();
+                p.stroke(&rotate(&pts, (s * 118.0, -56.0), -s * swing), 4.0, cola);
+            }
+            p.blob(&[&mirrored(&[(0.0, 45.0), (13.0, 46.0), (8.5, 54.0), (0.0, 58.0)])], col);
+            p.line(0.0, 57.0, 0.0, 62.0, 3.0, col);
+            // Tongue always out; pants (bobs) faster when happy or talking.
+            let pant = (a.joy + a.talk).min(1.0);
+            let bob = (a.now / if pant > 0.3 { 120.0 } else { 600.0 }).sin().abs() * (1.5 + 3.5 * pant);
+            let tl = 15.0 + bob + a.mouth * 3.0;
+            p.blob(&[&mirrored(&[(0.0, 62.0), (9.5, 62.5), (10.5, 62.0 + tl * 0.7), (0.0, 62.0 + tl)])], c(255, 120, 140));
+            p.line(0.0, 64.0, 0.0, 61.0 + tl * 0.75, 1.6, c(205, 80, 100));
+            for s in [-1.0f32, 1.0] {
+                p.stroke(&[(0.0, 62.0), (s * 9.0, 66.0), (s * 19.0, 65.0), (s * 27.0, 59.0 - a.joy * 2.0)], 3.0, col);
+            }
+        }
+        _ => {}
+    }
+}
+
 fn cat_front(layer: &mut Pixmap, g: &EyeGeo, a: &Anim) {
     let (cx, cy) = g.mid();
     let mut p = Pen { s: layer, cx, cy, k: g.k, mode: SS };
@@ -968,6 +1041,27 @@ mod tests {
                 bg.draw_pixmap(0, 0, l.as_ref(), &tiny_skia::PixmapPaint::default(), tiny_skia::Transform::identity(), None);
             }
             bg.save_png(out.join(format!("themed_{name}_happy.png"))).unwrap();
+            // Vanilla eyes with the pet's touches (white, like the notch): idle + talking.
+            if !ch.portrait() {
+                for (tag, talk) in [("idle", false), ("talk", true)] {
+                    let mut face = crate::face::Face::new();
+                    face.set_mono(true);
+                    face.set_pet(Some(ch));
+                    face.set_talking(talk);
+                    for t in 0..200 {
+                        face.update(t as f32 * 16.0 + 3000.0);
+                    }
+                    let mut layer = Pixmap::new(360, 240).unwrap();
+                    let mut fx = Pixmap::new(360, 240).unwrap();
+                    face.draw(&mut layer, &mut fx, 180.0, 116.0, 0.9);
+                    let mut bg = Pixmap::new(360, 240).unwrap();
+                    bg.fill(Color::from_rgba8(0, 0, 0, 255));
+                    for l in [&layer, &fx] {
+                        bg.draw_pixmap(0, 0, l.as_ref(), &tiny_skia::PixmapPaint::default(), tiny_skia::Transform::identity(), None);
+                    }
+                    bg.save_png(out.join(format!("vanilla_{name}_{tag}.png"))).unwrap();
+                }
+            }
         }
     }
 }

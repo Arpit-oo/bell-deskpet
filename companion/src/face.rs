@@ -279,6 +279,8 @@ pub struct Face {
     character: Option<crate::chars::Character>,
     /// Original eyes + this character's features (helmet / hair / beard).
     themed: Option<crate::chars::Character>,
+    /// Vanilla eyes with a pet's touches (cat pupils + whiskers, dog tongue).
+    pet: Option<crate::chars::Character>,
     talk_on: bool,
     talk: f32,
 }
@@ -329,6 +331,7 @@ impl Face {
             rng: Rng::new(),
             character: None,
             themed: None,
+            pet: None,
             talk_on: false,
             talk: 0.0,
         }
@@ -336,6 +339,10 @@ impl Face {
 
     pub fn set_character(&mut self, c: Option<crate::chars::Character>) {
         self.character = c;
+    }
+
+    pub fn set_pet(&mut self, c: Option<crate::chars::Character>) {
+        self.pet = c;
     }
 
     pub fn set_themed(&mut self, c: Option<crate::chars::Character>) {
@@ -689,6 +696,18 @@ impl Face {
             };
             crate::chars::themed_back(ch, layer, &g, &anim);
             crate::chars::themed_front(ch, layer, fx, &g, &anim);
+        } else if let Some(ch) = self.pet.filter(|_| self.hearts <= 0.5) {
+            let g = crate::chars::EyeGeo {
+                lx: l_cx,
+                rx: r_cx,
+                y: eye_y,
+                lw: self.cur_l.w * l_scale,
+                lh: self.cur_l.h * l_scale * self.mods.h_scale,
+                rw: self.cur_r.w * r_scale,
+                rh: self.cur_r.h * r_scale * self.mods.h_scale,
+                k,
+            };
+            crate::chars::vanilla_pet(ch, layer, &g, &anim, col);
         } else if self.mono && self.sing_amt < 0.6 {
             let mut c = col;
             c.apply_opacity(1.0 - self.sing_amt / 0.6);

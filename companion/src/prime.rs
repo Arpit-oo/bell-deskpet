@@ -285,6 +285,22 @@ pub fn persona_for_voice(voice: &str) -> Option<&'static str> {
     CHARACTERS.iter().find(|c| **c == v).copied()
 }
 
+/// Switch persona, keeping the voice in step: a character gets its trained voice (if
+/// installed); a plain persona can't keep a character's trained voice (the main loop would
+/// flip it straight back), so it gets a fitting Kokoro voice. `voice_given`: the caller set
+/// the voice itself in the same change.
+pub fn apply_persona(prefs: &mut crate::store::Prefs, p: &str, voice_given: bool) {
+    prefs.personality = p.to_string();
+    if is_character(p) {
+        if crate::voice::rvc_voices().iter().any(|(id, _)| id == p) {
+            prefs.voice_name = format!("rvc:{p}");
+            prefs.voice = true;
+        }
+    } else if !voice_given && persona_for_voice(&prefs.voice_name).is_some() {
+        prefs.voice_name = default_voice(p).to_string();
+    }
+}
+
 /// Kokoro voice for a plain persona when it replaces a character's trained voice.
 pub fn default_voice(persona: &str) -> &'static str {
     match persona {

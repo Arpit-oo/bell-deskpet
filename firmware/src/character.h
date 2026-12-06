@@ -38,6 +38,9 @@ void drawThemedFront(TFT_eSprite &s, Character c, const EyeGeo &g, float k, cons
 bool themedTint(Character c, uint16_t &eye);
 bool themedBrow(Character c, uint16_t &brow);
 float themedEyeScale(Character c);
+// Vanilla eyes with a pet's touches in the eye colour (cat pupils / ears / whiskers, dog pupils /
+// ears / tongue). Same as chars.rs vanilla_pet.
+void drawPetVanilla(TFT_eSprite &s, Character c, const EyeGeo &g, float k, const CharAnim &a, uint16_t col);
 
 // Owns blink / gaze / talk timing for the character face.
 class CharFace {
