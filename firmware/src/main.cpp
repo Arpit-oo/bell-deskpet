@@ -192,14 +192,15 @@ static void renderTop(uint32_t now) {
       eyes.setMouth(!themed && !petVanilla);
       eyes.setEyeScale(themed ? themedEyeScale(g_char) : 1.0f);
       // Themed faces need head room on the 150 px canvas: a bit smaller overall.
-      const float k = themed ? 0.78f : es;
+      // Pets on vanilla eyes too: eyes + whiskers / tongue at one scale (like the notch).
+      const float k = (themed || petVanilla) ? 0.78f : es;
       CharAnim a{};
       if (themed || petVanilla) {
         a = g_charFace.anim(brain.currentMood(), now);
         a.joy = max(a.joy, eyes.expr().happy);  // laugh / love also lift moustache, wobble antennae
       }
       PHASE(8);
-      eyes.draw(top, EYES_W / 2, themed ? 80 : ey, k);
+      eyes.draw(top, EYES_W / 2, (themed || petVanilla) ? 80 : ey, k);
       if (themed) {
         // After the eyes: the face fills only what is still black, so lid / smile cut-outs
         // show the helmet / skin behind them, and it sits on this frame's eye position.
@@ -208,8 +209,7 @@ static void renderTop(uint32_t now) {
         PHASE(10);
         drawThemedFront(top, g_char, eyes.geo(), k, a);
       } else if (petVanilla) {
-        // Smaller than the eyes so the tongue / whiskers fit the 150 px canvas.
-        drawPetVanilla(top, g_char, eyes.geo(), k * 0.74f, a, g_settings.eyeColor);
+        drawPetVanilla(top, g_char, eyes.geo(), k, a, g_settings.eyeColor);
       }
     }
     drawClaudeBadge(now);

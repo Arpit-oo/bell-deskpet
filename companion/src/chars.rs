@@ -702,6 +702,10 @@ pub fn vanilla_pet(ch: Character, layer: &mut Pixmap, g: &EyeGeo, a: &Anim, col:
     let (cx, cy) = g.mid();
     let mut cola = col;
     cola.apply_opacity(0.85);
+    // Ears are designed for eyes whose outer edge is at x = 105. When the features are drawn
+    // smaller than the eyes (robot), push the ears out so they sit beside the eyes, not on them.
+    let out = ((g.rx + g.rw / 2.0 - cx) / g.k).max(((cx - (g.lx - g.lw / 2.0)) / g.k));
+    let ear_dx = (out - 105.0).max(0.0);
     match ch {
         Character::Cat => {
             let show = (1.0 - a.joy * 1.4).clamp(0.0, 1.0);
@@ -716,8 +720,8 @@ pub fn vanilla_pet(ch: Character, layer: &mut Pixmap, g: &EyeGeo, a: &Anim, col:
             // little pointed ears over the outer eye corners; one flicks now and then
             let (fl, fr) = ear_flick(a.now);
             for (s, f) in [(-1.0f32, fl), (1.0, fr)] {
-                let tip = (s * (128.0 + 8.0 * f), -96.0 + 8.0 * f - a.joy * 3.0);
-                let base = [(s * 142.0, -40.0), tip, (s * 100.0, -62.0)];
+                let tip = (s * (128.0 + ear_dx + 8.0 * f), -96.0 + 8.0 * f - a.joy * 3.0);
+                let base = [(s * (142.0 + ear_dx), -40.0), tip, (s * (100.0 + ear_dx), -62.0)];
                 p.poly(&base, ca(255, 150, 175, 0.35)); // faint pink inside
                 p.line(base[0].0, base[0].1, tip.0, tip.1, 4.0, cola);
                 p.line(tip.0, tip.1, base[2].0, base[2].1, 4.0, cola);
@@ -748,8 +752,8 @@ pub fn vanilla_pet(ch: Character, layer: &mut Pixmap, g: &EyeGeo, a: &Anim, col:
             let swing = (a.now / 150.0).sin() * (0.1 * a.talk + 0.06 * a.joy);
             for s in [-1.0f32, 1.0] {
                 let half = [(110.0, -58.0), (128.0, -56.0), (142.0, -28.0), (144.0, 8.0), (134.0, 30.0), (122.0, 22.0), (116.0, -10.0), (110.0, -58.0)];
-                let pts: Vec<(f32, f32)> = half.iter().map(|&(x, y)| (s * x, y)).collect();
-                p.stroke(&rotate(&pts, (s * 118.0, -56.0), -s * swing), 4.0, cola);
+                let pts: Vec<(f32, f32)> = half.iter().map(|&(x, y)| (s * (x + ear_dx), y)).collect();
+                p.stroke(&rotate(&pts, (s * (118.0 + ear_dx), -56.0), -s * swing), 4.0, cola);
             }
             p.blob(&[&mirrored(&[(0.0, 45.0), (13.0, 46.0), (8.5, 54.0), (0.0, 58.0)])], col);
             p.line(0.0, 57.0, 0.0, 62.0, 3.0, col);
@@ -1062,6 +1066,34 @@ mod tests {
                     bg.save_png(out.join(format!("vanilla_{name}_{tag}.png"))).unwrap();
                 }
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod robot_sim {
+    use super::*;
+
+    /// The robot's vanilla-pet layout: 320x150 canvas, eyes and features both at k 0.78.
+    /// cargo test robot_pet_preview -- --ignored  ->  .scratch/robot_vanilla_*.png
+    #[test]
+    #[ignore = "writes .scratch/*.png"]
+    fn robot_pet_preview() {
+        let out = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../.scratch");
+        for (name, ch) in [("cat", Character::Cat), ("dog", Character::Dog)] {
+            let mut layer = Pixmap::new(320, 150).unwrap();
+            let k = 0.78;
+            let (lx, rx, y, w, h) = (160.0 - 66.0 * k, 160.0 + 66.0 * k, 80.0, 78.0 * k, 92.0 * k);
+            for x in [lx, rx] {
+                crate::face::rrect(&mut layer, x - w / 2.0, y - h / 2.0, w, h, 24.0, Color::from_rgba8(255, 149, 90, 255), BlendMode::SourceOver);
+            }
+            let g = EyeGeo { lx, rx, y, lw: w, lh: h, rw: w, rh: h, k };
+            let a = Anim { now: 1000.0, open: 1.0, look_x: 0.0, look_y: 0.0, mouth: 0.0, talk: 0.0, joy: 0.0, sad: 0.0, sparkles: 0.0 };
+            vanilla_pet(ch, &mut layer, &g, &a, Color::from_rgba8(255, 149, 90, 255));
+            let mut bg = Pixmap::new(320, 150).unwrap();
+            bg.fill(Color::from_rgba8(0, 0, 0, 255));
+            bg.draw_pixmap(0, 0, layer.as_ref(), &tiny_skia::PixmapPaint::default(), tiny_skia::Transform::identity(), None);
+            bg.save_png(out.join(format!("robot_vanilla_{name}.png"))).unwrap();
         }
     }
 }

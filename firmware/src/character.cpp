@@ -616,6 +616,10 @@ void drawPetVanilla(TFT_eSprite &s, Character c, const EyeGeo &g, float k, const
   Pen e{s, 0, 0, 1, false, true};
   Pen p{s, (g.lx + g.rx) / 2.0f, g.y, k};
   float xy[12];
+  // Ears are designed for eyes whose outer edge is at x = 105; features here are drawn smaller
+  // than the eyes, so push the ears out to sit beside the eyes instead of on them.
+  const float cx = (g.lx + g.rx) / 2.0f;
+  const float earDx = max(0.0f, max((g.rx + g.rw / 2 - cx) / k, (cx - (g.lx - g.lw / 2)) / k) - 105.0f);
   if (c == Character::Cat) {
     const float show = constrain(1.0f - a.joy * 1.4f, 0.0f, 1.0f), dil = min(1.0f, a.sparkles);
     if (show > 0.05f)
@@ -624,10 +628,11 @@ void drawPetVanilla(TFT_eSprite &s, Character c, const EyeGeo &g, float k, const
     float fl, fr;
     earFlick(a.now, fl, fr);
     for (int sd = -1; sd <= 1; sd += 2) {
-      const float f = sd < 0 ? fl : fr, tx = sd * (128 + 8 * f), ty = -96 + 8 * f - a.joy * 3;
-      p.poly({sd * 142.0f, -40, tx, ty, sd * 100.0f, -62}, rgb(90, 42, 54));
-      p.line(sd * 142.0f, -40, tx, ty, 4, col);
-      p.line(tx, ty, sd * 100.0f, -62, 4, col);
+      const float f = sd < 0 ? fl : fr, tx = sd * (128 + earDx + 8 * f), ty = -96 + 8 * f - a.joy * 3;
+      const float ox = sd * (142 + earDx), ix = sd * (100 + earDx);
+      p.poly({ox, -40, tx, ty, ix, -62}, rgb(90, 42, 54));
+      p.line(ox, -40, tx, ty, 4, col);
+      p.line(tx, ty, ix, -62, 4, col);
     }
     const float nose[4][2] = {{0, 48}, {9.5f, 48.5f}, {5, 55.5f}, {0, 58.5f}};
     p.blob(xy, mirrorInto(xy, nose, 4), rgb(255, 150, 175));
@@ -651,10 +656,10 @@ void drawPetVanilla(TFT_eSprite &s, Character c, const EyeGeo &g, float k, const
     const float swing = sinf(a.now / 150.0f) * (0.1f * a.talk + 0.06f * a.joy);
     static const float half[8][2] = {{110, -58}, {128, -56}, {142, -28}, {144, 8}, {134, 30}, {122, 22}, {116, -10}, {110, -58}};
     for (int sd = -1; sd <= 1; sd += 2) {
-      const float ang = -sd * swing, sn = sinf(ang), cs = cosf(ang), pvx = sd * 118.0f, pvy = -56;
+      const float ang = -sd * swing, sn = sinf(ang), cs = cosf(ang), pvx = sd * (118.0f + earDx), pvy = -56;
       float pts[16];
       for (int i = 0; i < 8; i++) {
-        const float dx = sd * half[i][0] - pvx, dy = half[i][1] - pvy;
+        const float dx = sd * (half[i][0] + earDx) - pvx, dy = half[i][1] - pvy;
         pts[2 * i] = pvx + dx * cs - dy * sn;
         pts[2 * i + 1] = pvy + dx * sn + dy * cs;
       }
