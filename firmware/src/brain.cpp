@@ -121,10 +121,11 @@ bool Brain::pomodoro(const String &action) {
     pomoEnd_ = now + pomoTotal_;
     pomoRound_ = 1;
     say("Pomodoro on. Lock in!", Mood::Excited, 3500);
-    pushEvent("pomo_start");
+    pushEvent("pomo_start:" + String(g_settings.pomoFocus));
     return true;
   }
   if (action == "stop") {
+    if (pomo_ != PomoPhase::Off) pushEvent("pomo_stop");  // companion ends the focus it started
     pomo_ = PomoPhase::Off;
     return true;
   }
@@ -229,7 +230,7 @@ void Brain::tickPomodoro(uint32_t now) {
       pomoTotal_ = g_settings.pomoFocus * 60000UL;
       pomoRound_++;
       say("Break over. Let's go!", Mood::Excited, 5000);
-      pushEvent("pomo_focus");
+      pushEvent("pomo_focus:" + String(g_settings.pomoFocus));
     }
     pomoEnd_ = now + pomoTotal_;
   }
@@ -381,7 +382,7 @@ void Brain::update(uint32_t now) {
   eyes_.setMood(resolveMood(now));
 }
 
-void Brain::pushEvent(const char *ev) {
+void Brain::pushEvent(const String &ev) {
   if (eventCount_ < 8) events_[eventCount_++] = ev;
 }
 

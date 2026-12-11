@@ -352,10 +352,7 @@ pub fn stop_stream() {
 /// Stops streaming and hands the screen back to the face.
 pub fn stop() {
     stop_stream();
-    if let Some(base) = crate::device::current_base() {
-        let _ = base;
-        crate::device::post_async("/api/media", json!({ "action": "stop" }));
-    }
+    crate::device::post_async("/api/media", json!({ "action": "stop" }));
 }
 
 fn respond(req: Request, v: Value) {

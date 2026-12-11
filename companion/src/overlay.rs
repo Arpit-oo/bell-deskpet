@@ -6,6 +6,8 @@
 //! the desktop compositor (DwmFlush), so it stays smooth even while the main
 //! companion loop is waiting on the network.
 
+use crate::face::approach;
+use crate::win::wide;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
@@ -575,10 +577,6 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
     }
 }
 
-fn wide(s: &str) -> Vec<u16> {
-    s.encode_utf16().chain(std::iter::once(0)).collect()
-}
-
 fn cursor() -> (i32, i32) {
     let mut p = POINT { x: 0, y: 0 };
     unsafe { GetCursorPos(&mut p) };
@@ -596,7 +594,6 @@ fn monitor_at(x: i32, y: i32) -> RECT {
     }
 }
 
-#[allow(dead_code)]
 fn work_area_at(x: i32, y: i32) -> RECT {
     unsafe {
         let mon = MonitorFromPoint(POINT { x, y }, MONITOR_DEFAULTTONEAREST);
@@ -674,10 +671,6 @@ fn ease_out_back(t: f32) -> f32 {
     let c1 = 1.70158;
     let c3 = c1 + 1.0;
     1.0 + c3 * (t - 1.0).powi(3) + c1 * (t - 1.0).powi(2)
-}
-
-fn approach(cur: f32, target: f32, dt: f32, tau: f32) -> f32 {
-    cur + (target - cur) * (1.0 - (-dt / tau).exp())
 }
 
 // ---------------------------------------------------------------- surface (DIB for UpdateLayeredWindow)
@@ -777,6 +770,8 @@ struct Pet {
     pressed: Option<((i32, i32), (i32, i32), f32)>, // cursor at press, body centre at press, time
     dragging: bool,
     hover: f32,
+    /// Last frame presented while fully tucked away: (x, y, alpha). Same again = skip drawing.
+    tucked_shown: Option<(i32, i32, u8)>,
     squash: f32,
     last_cursor: (i32, i32),
     cursor_moved_at: f32,
@@ -953,14 +948,27 @@ impl Pet {
             let join = self.bar_h * 0.72;
             let bh = base_h + join;
             let by = -(1.0 - ease) * (bh - lip);
+            // Near a screen corner the bar slides sideways so long messages stay on the monitor
+            // (it used to stay centred on the notch and run off the screen).
+            let (lo, hi) = self.monitor_x();
+            let pad = 6.0 * s;
+            let bar_x = (cx - self.bar_w / 2.0).min(hi - pad - self.bar_w).max(lo + pad);
             (
                 (cx - bw / 2.0, by, bw, bh),
-                (cx - self.bar_w / 2.0, 0.0, self.bar_w, self.bar_h),
+                (bar_x, 0.0, self.bar_w, self.bar_h),
                 (cx, by + join + base_h * 0.5 + 2.0 * s),
             )
         };
         let face = self.map_pt(face.0, face.1);
         Geo { body, bar, face, k: bw / 330.0 }
+    }
+
+    /// Horizontal span of the window that is actually on the monitor (window coordinates).
+    /// Docked near a corner the window hangs past the screen edge.
+    fn monitor_x(&self) -> (f32, f32) {
+        let c = self.body_center();
+        let m = monitor_at(c.0, c.1);
+        (((m.left - self.x) as f32).max(0.0), ((m.right - self.x) as f32).min(self.w as f32))
     }
 
     fn local(&self, sx: i32, sy: i32) -> (f32, f32) {
@@ -1361,7 +1369,7 @@ impl Pet {
                 }
                 c if (FOCUS0..FOCUS0 + FOCUS_MINS.len()).contains(&c) => pick_mode("focus", FOCUS_MINS[c - FOCUS0]),
                 FOCUS_STOP => pick_mode("focus", 0),
-                LOCKED => pick_mode("locked", if LOCKED_ON.load(std::sync::atomic::Ordering::Relaxed) { 0 } else { 1 }),
+                LOCKED => pick_mode("locked", 2), // toggle, resolved in the main loop
                 LYRICS => self.prefs.lyrics = !self.prefs.lyrics,
                 QUIET => self.prefs.quiet = !self.prefs.quiet,
                 FOLLOW => self.prefs.follow_mouse = !self.prefs.follow_mouse,
@@ -1523,11 +1531,20 @@ impl Pet {
             let px = 16.5 * s;
             let icon = if kind == BubbleKind::Say { 0.0 } else { 28.0 * s };
             let mut size = (NOTCH_W * s, 0.0);
+            // Top/bottom: the bar may only use the on-screen part of the window (near a corner
+            // the window hangs off the monitor). Narrow bar = one extra line.
+            let max_w = if self.side() {
+                BAR_MAX_W * s
+            } else {
+                let (lo, hi) = self.monitor_x();
+                (hi - lo - 12.0 * s).clamp(NOTCH_W * s, BAR_MAX_W * s)
+            };
+            let max_lines = if max_w < BAR_MAX_W * s * 0.8 { 3 } else { 2 };
             if let Some(t) = self.text.as_mut() {
-                let lines = t.wrap(&text, px, (BAR_MAX_W - 56.0) * s - icon, 2);
+                let lines = t.wrap(&text, px, max_w - 56.0 * s - icon, max_lines);
                 let tw = lines.iter().map(|l| t.width(l, px)).fold(0.0, f32::max);
                 let lh = px * 1.3;
-                size = (((tw + icon + 56.0 * s).max(BAR_MIN_W * s)).min(BAR_MAX_W * s), lines.len() as f32 * lh + 26.0 * s);
+                size = (((tw + icon + 56.0 * s).max(BAR_MIN_W * s)).min(max_w), lines.len() as f32 * lh + 26.0 * s);
                 self.bar_lines = lines;
             }
             self.bar_kind = kind;
@@ -1544,6 +1561,26 @@ impl Pet {
         if self.bar_h < 0.5 && !on {
             self.bar_h = 0.0;
             self.bar_lines.clear();
+        }
+    }
+
+    /// Frame interval: full rate only while something moves fast (drag, hover, talking bar,
+    /// pop-in); the idle face (blinks, gaze) is fine at 30 fps; tucked away at 15 fps.
+    /// Was a flat 14 ms (~70 fps) all day.
+    fn frame_ms(&self) -> f32 {
+        let busy = self.dragging
+            || self.pressed.is_some()
+            || self.hover > 0.01
+            || self.bar_h > 0.5
+            || (self.appear > 0.0 && self.appear < 1.0)
+            || (self.alpha > 0.005 && self.alpha < 0.995)
+            || crate::voice::is_speaking();
+        if busy {
+            14.0
+        } else if self.appear <= 0.0 {
+            66.0
+        } else {
+            33.0
         }
     }
 
@@ -1610,8 +1647,16 @@ impl Pet {
         let visible = !self.fs_hidden && self.hidden_until.is_none();
         self.alpha = approach(self.alpha, if visible { 1.0 } else { 0.0 }, dt, 110.0);
 
-        self.render(now);
         let a = (self.alpha * 255.0).round() as u8;
+        // Tucked away (quiet mode) only a 5 px lip shows: draw it once, then skip until
+        // something changes (was a full redraw 15-70 times a second).
+        let tucked = self.appear <= 0.0 && self.frame_ms() > 14.0 && self.claude != "working";
+        let key = (self.x, self.y, a);
+        if tucked && self.tucked_shown == Some(key) {
+            return Ok(());
+        }
+        self.tucked_shown = if tucked { Some(key) } else { None };
+        self.render(now);
         self.surface.present(self.hwnd, &self.canvas, self.x, self.y, a);
         Ok(())
     }
@@ -1674,12 +1719,19 @@ impl Pet {
             if let Some(p) = bar_path {
                 fill(&mut self.canvas, &p, black, xf);
             }
-            let f = (12.0 * s).min((rw - bw) / 2.0 - rr).min(bh - rh).min(rh);
-            if f > 1.0 {
-                let c = f * 0.552_284_8;
+            let base = (12.0 * s).min(bh - rh).min(rh);
+            if base > 1.0 {
                 let yb = rh;
                 for side in [-1.0f32, 1.0] {
                     let ex = if side < 0.0 { bx } else { bx + bw };
+                    // Room between the body and the bar's rounded end on this side (the bar
+                    // may be shifted off-centre near a screen corner).
+                    let room = if side < 0.0 { bx - rx } else { rx + rw - (bx + bw) } - rr;
+                    let f = base.min(room);
+                    if f <= 1.0 {
+                        continue;
+                    }
+                    let c = f * 0.552_284_8;
                     let mut pb = PathBuilder::new();
                     pb.move_to(ex, yb - 1.0);
                     pb.line_to(ex + side * f, yb - 1.0);
@@ -1808,7 +1860,8 @@ fn run(feed: Arc<Mutex<Feed>>) -> Result<(), String> {
             cbClsExtra: 0,
             cbWndExtra: 0,
             hInstance: hinst,
-            hIcon: std::ptr::null_mut(),
+            // Embedded logo (build.rs, resource id 1).
+            hIcon: windows_sys::Win32::UI::WindowsAndMessaging::LoadIconW(hinst, 1 as *const u16),
             hCursor: LoadCursorW(std::ptr::null_mut(), IDC_HAND),
             hbrBackground: std::ptr::null_mut(),
             lpszMenuName: std::ptr::null(),
@@ -1856,6 +1909,7 @@ fn run(feed: Arc<Mutex<Feed>>) -> Result<(), String> {
             fx: new_pixmap(1, 1)?,
             surface: Surface::new(1, 1).ok_or("DIB alloc failed")?,
             pressed: None,
+            tucked_shown: None,
             dragging: false,
             hover: 0.0,
             squash: 0.0,
@@ -1909,12 +1963,18 @@ fn run(feed: Arc<Mutex<Feed>>) -> Result<(), String> {
                 DispatchMessageW(&msg);
             }
             let dt = last.elapsed().as_secs_f32() * 1000.0;
-            if dt >= 14.0 {
+            let every = pet.frame_ms();
+            if dt >= every {
                 last = Instant::now();
                 pet.frame(&feed, dt.min(100.0))?;
             }
             if pet.alpha < 0.005 && (pet.fs_hidden || pet.hidden_until.is_some()) {
                 std::thread::sleep(Duration::from_millis(150));
+            } else if every > 14.0 {
+                // Idle: sleep until the next frame is due instead of waking on every vblank.
+                // Messages (mouse) still get handled within ~15 ms.
+                let left = (every - last.elapsed().as_secs_f32() * 1000.0).clamp(1.0, 15.0);
+                std::thread::sleep(Duration::from_millis(left as u64));
             } else if DwmFlush() != 0 {
                 std::thread::sleep(Duration::from_millis(8));
             }

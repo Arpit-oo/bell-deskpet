@@ -650,14 +650,12 @@ pub fn quick(shared: &SharedRef, _tx: &Sender<AppEvent>, text: &str) -> Option<S
     }
     if has_any(&t, &["roll out", "rollout", "let's roll", "lets roll", "mission start", "start the mission", "begin the mission", "move out",
                      "plus ultra", "go beyond"]) {
-        shared.lock().ok()?.live.focus_until = crate::server::unix_now() + 25 * 60;
-        robot("/api/pomodoro", json!({ "action": "start" }));
+        robot("/api/pomodoro", json!({ "action": "start" })); // its pomo_start event turns focus on
         gesture("nod");
         return Some(fill(pick(p.roll_out)));
     }
     if has_any(&t, &["mission complete", "mission accomplished", "stand down", "end the mission", "we're done for today", "done for today"]) {
-        shared.lock().ok()?.live.focus_until = 0;
-        robot("/api/pomodoro", json!({ "action": "stop" }));
+        shared.lock().ok()?.live.set_focus(0);
         gesture("laugh");
         return Some(fill(pick(p.stand_down)));
     }

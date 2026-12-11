@@ -36,6 +36,29 @@ pub struct Live {
     pub claude_seen: Vec<String>,
 }
 
+impl Live {
+    /// Starts app focus for `mins` (0 = stop). Stopping also stops a robot pomodoro,
+    /// otherwise its next phase would switch focus back on by itself.
+    pub fn set_focus(&mut self, mins: u64) {
+        if mins == 0 && self.focus_kind == "pomodoro" {
+            crate::device::post_async("/api/pomodoro", json!({ "action": "stop" }));
+        }
+        if mins > 0 {
+            self.focus_kind.clear();
+        }
+        self.focus_until = if mins == 0 { 0 } else { unix_now() + mins * 60 };
+    }
+
+    /// Locked In on/off. Already on keeps its start time (so the timer and log don't split).
+    pub fn set_locked(&mut self, on: bool) {
+        self.locked_since = match (on, self.locked_since) {
+            (false, _) => 0,
+            (true, 0) => unix_now(),
+            (true, t) => t,
+        };
+    }
+}
+
 pub struct Shared {
     pub store: Store,
     pub live: Live,
@@ -170,6 +193,13 @@ fn handle(mut req: Request, shared: &SharedRef, tx: &Sender<AppEvent>, proxy: &u
     if method == Method::Get && (path == "/" || path == "/index.html") {
         let resp = Response::from_string(APP_HTML)
             .with_header(Header::from_bytes("Content-Type", "text/html; charset=utf-8").unwrap());
+        let _ = req.respond(resp);
+        return;
+    }
+
+    if method == Method::Get && path == "/favicon.ico" {
+        let resp = Response::from_data(&include_bytes!("../assets/bell.ico")[..])
+            .with_header(Header::from_bytes("Content-Type", "image/x-icon").unwrap());
         let _ = req.respond(resp);
         return;
     }
@@ -412,6 +442,7 @@ fn handle(mut req: Request, shared: &SharedRef, tx: &Sender<AppEvent>, proxy: &u
                     }
                 }
                 sh.store.prefs = serde_json::from_value(prefs).map_err(|_| "bad prefs")?;
+                crate::audio_out::set_volume(sh.store.prefs.volume); // test chime plays at the new level
                 // Persona and voice move together (character -> its trained voice, plain -> Kokoro).
                 if let Some(p) = body["personality"].as_str() {
                     crate::prime::apply_persona(&mut sh.store.prefs, p, body.get("voice_name").is_some());
@@ -419,7 +450,7 @@ fn handle(mut req: Request, shared: &SharedRef, tx: &Sender<AppEvent>, proxy: &u
             }
             (Method::Post, "/api/focus") => {
                 let mins = body["minutes"].as_u64().unwrap_or(0).min(240);
-                sh.live.focus_until = if mins == 0 { 0 } else { unix_now() + mins * 60 };
+                sh.live.set_focus(mins);
                 changed = false;
                 if mins > 0 {
                     let _ = tx.send(AppEvent::FocusStarted(mins as u32));
@@ -428,11 +459,7 @@ fn handle(mut req: Request, shared: &SharedRef, tx: &Sender<AppEvent>, proxy: &u
             (Method::Post, "/api/locked") => {
                 // Locked In mode: {"on": bool} (missing = toggle). The main loop speaks and logs it.
                 let on = body["on"].as_bool().unwrap_or(sh.live.locked_since == 0);
-                sh.live.locked_since = match (on, sh.live.locked_since) {
-                    (false, _) => 0,
-                    (true, 0) => unix_now(),
-                    (true, t) => t,
-                };
+                sh.live.set_locked(on);
                 changed = false;
             }
             (Method::Post, "/api/claude") => {
@@ -444,14 +471,24 @@ fn handle(mut req: Request, shared: &SharedRef, tx: &Sender<AppEvent>, proxy: &u
                     seen.insert(0, project.clone());
                     seen.truncate(12);
                 }
-                // Muted terminal (Personality page): ignored completely, no sound, badge or voice.
-                if !sh.store.prefs.claude_muted.contains(&project) {
-                    let _ = tx.send(AppEvent::Claude { state: body["state"].as_str().unwrap_or("none").to_string(), project });
+                // Muted terminal (Personality page): no sound, badge or voice. "none"/"done" still
+                // pass, so a badge raised before muting clears.
+                let state = body["state"].as_str().unwrap_or("none").to_string();
+                if !sh.store.prefs.claude_muted.contains(&project) || matches!(state.as_str(), "none" | "done") {
+                    let _ = tx.send(AppEvent::Claude { state, project });
                 }
             }
             (Method::Post, "/api/test-sound") => {
                 changed = false;
                 sound::play(Sound::Chime);
+            }
+            (Method::Post, "/api/say") => {
+                // A line on the notch bubble + robot: {"text": "..."}.
+                changed = false;
+                let text = body["text"].as_str().unwrap_or("").trim().to_string();
+                if !text.is_empty() {
+                    let _ = tx.send(AppEvent::Say(text));
+                }
             }
             (Method::Post, "/api/hello") => {
                 // "Hear it" on the Personality page: the persona's hello, in its own voice.

@@ -1,6 +1,6 @@
 ---
 tags: [companion, ai, persona]
-updated: 2026-12-07
+updated: 2026-12-12
 ---
 
 # AI Brain and Persona
@@ -114,3 +114,12 @@ Related: [[Talking to Bell]]
 ## Dialogues (2026-12-05)
 
 `Pack.dialogues`: 10 per character, said on demand. See [[Talking to Bell#Dialogues (2026-12-05)]]. Parsing: `prime::dialogue_request` (runs before the speech/quote triggers in `quick`).
+
+## Time-aware lines (2026-12-12)
+
+`clock.rs` says the time like people do ("quarter to 4 in the morning", "10 to midnight") plus a line for the hour
+("Most people are asleep. You're awake."). Hindi version for Modi.
+- Startup greeting = time line + persona greet. Coming back from away = "It's ..." + back line.
+- 1-4 AM late-night line uses it (skipped if the greeting already ran that night).
+- "what time is it" / "what's the time" is a CPU command (`Cmd::Time`), no LLM.
+

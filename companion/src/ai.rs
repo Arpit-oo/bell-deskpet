@@ -10,7 +10,7 @@ use std::time::Duration;
 use serde_json::{json, Value};
 use tiny_http::{Header, Method, Request, Response};
 
-use crate::server::{quick_add, unix_now, AppEvent, SharedRef};
+use crate::server::{quick_add, AppEvent, SharedRef};
 use crate::store::{add_days, Reminder, Task};
 use crate::win;
 
@@ -363,7 +363,7 @@ fn run_tool(shared: &SharedRef, tx: &Sender<AppEvent>, name: &str, a: &Value) ->
         }
         "focus_mode" => {
             let mins = a["minutes"].as_u64().unwrap_or(0).min(240);
-            shared.lock().unwrap().live.focus_until = if mins == 0 { 0 } else { unix_now() + mins * 60 };
+            shared.lock().unwrap().live.set_focus(mins);
             if mins > 0 {
                 let _ = tx.send(AppEvent::FocusStarted(mins as u32));
             }

@@ -135,6 +135,11 @@ pub struct Device {
     last_scan: Option<Instant>,
     /// Robot already put on its face this launch.
     greeted: bool,
+    /// While offline: background reachability probe (+ ARP rescan). Yields the base URL that
+    /// answered. Offline probing used to run on the main loop and froze it ~44 s per pass,
+    /// delaying every app event (Locked In off, bubbles, alerts) while the robot was away.
+    probe: Option<std::thread::JoinHandle<Option<String>>>,
+    last_probe: Option<Instant>,
 }
 
 impl Device {
@@ -147,14 +152,22 @@ impl Device {
             .timeout_connect(timeout.min(Duration::from_millis(1500)))
             .timeout(timeout)
             .build();
-        Self { base: format!("http://{host}"), agent, online: None, last_scan: None, greeted: false }
+        Self { base: format!("http://{host}"), agent, online: None, last_scan: None, greeted: false, probe: None, last_probe: None }
     }
 
     pub fn is_online(&self) -> bool {
         self.online == Some(true)
     }
 
+    /// POST to the robot. Fails at once while it's known offline (never blocks the main loop).
     pub fn post(&self, path: &str, body: &Value) -> Result<Value, String> {
+        if self.online == Some(false) {
+            return Err("robot offline".into());
+        }
+        self.post_now(path, body)
+    }
+
+    fn post_now(&self, path: &str, body: &Value) -> Result<Value, String> {
         self.agent
             .post(&format!("{}{path}", self.base))
             .send_json(body.clone())
@@ -166,7 +179,44 @@ impl Device {
     /// Sends one state update; returns pet events (e.g. "pomo_break") on success.
     /// Logs only when reachability changes.
     pub fn send_state(&mut self, payload: &Value) -> Option<Vec<String>> {
-        let res = self.post("/api/state", payload);
+        if self.online == Some(false) {
+            // Offline: never block here. Collect a finished probe, or start one every 5 s.
+            if self.probe.as_ref().is_some_and(|h| h.is_finished()) {
+                let found = self.probe.take().and_then(|h| h.join().ok()).flatten();
+                match found {
+                    Some(base) => {
+                        if base != self.base {
+                            crate::log(&format!("pet found at {base} (was {})", self.base));
+                            self.base = base;
+                        }
+                        self.online = None; // next call goes the normal path and reconnects
+                    }
+                    None => return None,
+                }
+            } else {
+                if self.probe.is_none() && self.last_probe.is_none_or(|t| t.elapsed() >= Duration::from_secs(5)) {
+                    self.last_probe = Some(Instant::now());
+                    let scan = self.last_scan.is_none_or(|t| t.elapsed() >= Duration::from_secs(15));
+                    if scan {
+                        self.last_scan = Some(Instant::now());
+                    }
+                    let (agent, base) = (self.agent.clone(), self.base.clone());
+                    self.probe = Some(std::thread::spawn(move || {
+                        // Read-only reachability check: GET /api/state answers 404 + {"ok":false}.
+                        let alive = match agent.get(&format!("{base}/api/state")).call() {
+                            Ok(_) | Err(ureq::Error::Status(..)) => true,
+                            Err(_) => false,
+                        };
+                        if alive {
+                            return Some(base);
+                        }
+                        if scan { rescan(&base) } else { None }
+                    }));
+                }
+                return None;
+            }
+        }
+        let res = self.post_now("/api/state", payload);
         let ok = res.is_ok();
         match (&res, self.online) {
             (Err(e), Some(true) | None) => crate::log(&format!("pet unreachable at {}: {e}", self.base)),
@@ -177,15 +227,12 @@ impl Device {
                 // stuck one, otherwise survives reboots and can look blank).
                 if !self.greeted {
                     self.greeted = true;
-                    let _ = self.post("/api/view", &serde_json::json!({ "view": "face" }));
+                    let _ = self.post_now("/api/view", &serde_json::json!({ "view": "face" }));
                 }
             }
             _ => {}
         }
         self.online = Some(ok);
-        if !ok {
-            self.rediscover();
-        }
         let v = res.ok()?;
         Some(
             v["events"]
@@ -193,48 +240,6 @@ impl Device {
                 .map(|a| a.iter().filter_map(|e| e.as_str().map(str::to_string)).collect())
                 .unwrap_or_default(),
         )
-    }
-
-    /// Robot's DHCP IP on the hotspot can change. When unreachable, look at
-    /// the ARP table for 192.168.137.x neighbours and probe each for the pet API.
-    fn rediscover(&mut self) {
-        if self.last_scan.is_some_and(|t| t.elapsed() < Duration::from_secs(15)) {
-            return;
-        }
-        self.last_scan = Some(Instant::now());
-        ensure_hotspot();
-        let mut cmd = std::process::Command::new("arp");
-        cmd.arg("-a");
-        #[cfg(windows)]
-        {
-            use std::os::windows::process::CommandExt;
-            cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
-        }
-        let Ok(out) = cmd.output() else { return };
-        let probe = ureq::AgentBuilder::new().timeout(Duration::from_millis(800)).build();
-        for line in String::from_utf8_lossy(&out.stdout).lines() {
-            let Some(ip) = line.split_whitespace().next() else { continue };
-            if !ip.starts_with("192.168.137.") || ip.ends_with(".1") || ip.ends_with(".255") {
-                continue;
-            }
-            let base = format!("http://{ip}");
-            if base == self.base {
-                continue;
-            }
-            // Pet answers GET /api/state with 404 + JSON {"ok":false}.
-            let resp = match probe.get(&format!("{base}/api/state")).call() {
-                Ok(r) | Err(ureq::Error::Status(_, r)) => Some(r),
-                Err(_) => None,
-            };
-            let hit = resp
-                .and_then(|r| r.into_json::<Value>().ok())
-                .is_some_and(|v| v.get("ok").is_some());
-            if hit {
-                crate::log(&format!("pet found at {base} (was {})", self.base));
-                self.base = base;
-                return;
-            }
-        }
     }
 
     /// Switch the robot's screen: "next" cycles face -> music -> clock.
@@ -255,7 +260,44 @@ impl Device {
 
     /// (hype level, pomodoro focus minutes) from the pet's settings.
     pub fn settings(&self) -> Option<(u8, u64)> {
+        if self.online != Some(true) {
+            return None;
+        }
         let v: Value = self.agent.get(&format!("{}/api/settings", self.base)).call().ok()?.into_json().ok()?;
         Some((v["hype"].as_u64().unwrap_or(1) as u8, v["pomo_focus"].as_u64().unwrap_or(25)))
     }
+}
+
+/// Robot's DHCP IP on the hotspot can change. Look at the ARP table for 192.168.137.x
+/// neighbours and probe each for the pet API. Runs on the probe thread.
+fn rescan(current: &str) -> Option<String> {
+    ensure_hotspot();
+    let mut cmd = std::process::Command::new("arp");
+    cmd.arg("-a");
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+    }
+    let out = cmd.output().ok()?;
+    let probe = ureq::AgentBuilder::new().timeout_connect(Duration::from_millis(600)).timeout(Duration::from_millis(800)).build();
+    for line in String::from_utf8_lossy(&out.stdout).lines() {
+        let Some(ip) = line.split_whitespace().next() else { continue };
+        if !ip.starts_with("192.168.137.") || ip.ends_with(".1") || ip.ends_with(".255") {
+            continue;
+        }
+        let base = format!("http://{ip}");
+        if base == current {
+            continue;
+        }
+        // Pet answers GET /api/state with 404 + JSON {"ok":false}.
+        let resp = match probe.get(&format!("{base}/api/state")).call() {
+            Ok(r) | Err(ureq::Error::Status(_, r)) => Some(r),
+            Err(_) => None,
+        };
+        if resp.and_then(|r| r.into_json::<Value>().ok()).is_some_and(|v| v.get("ok").is_some()) {
+            return Some(base);
+        }
+    }
+    None
 }

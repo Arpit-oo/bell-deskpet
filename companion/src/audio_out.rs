@@ -44,6 +44,12 @@ struct Out {
 }
 
 static OUT: OnceLock<Out> = OnceLock::new();
+/// Output gain in percent (Settings → volume). Applied in the mixer, so voice + effects follow.
+static VOLUME: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(100);
+
+pub fn set_volume(pct: u8) {
+    VOLUME.store(pct.min(100) as u32, Ordering::Relaxed);
+}
 
 fn out() -> &'static Out {
     OUT.get_or_init(|| {
@@ -143,9 +149,11 @@ fn open(q: Arc<Mutex<Queues>>, dead: Arc<AtomicBool>) -> Result<cpal::Stream, St
     // Pull samples, never block: if the lock is busy this instant, play silence.
     let fill = move |data: &mut dyn FnMut(usize, f32), n: usize| match q.try_lock() {
         Ok(mut g) => {
+            // Perceptual curve: 50 % on the slider is about half as loud.
+            let gain = (VOLUME.load(Ordering::Relaxed) as f32 / 100.0).powf(2.0);
             for i in 0..n {
                 let v = g.voice.pop_front().unwrap_or(0.0) + g.fx.pop_front().unwrap_or(0.0);
-                data(i, v.clamp(-1.0, 1.0));
+                data(i, (v * gain).clamp(-1.0, 1.0));
             }
         }
         Err(_) => (0..n).for_each(|i| data(i, 0.0)),

@@ -84,7 +84,7 @@ class Brain {
   uint32_t claudeSince() const { return claudeSince_; }
   String statusJson(uint32_t now) const;
   // Events for the laptop (sounds), drained by each /api/state response.
-  void pushEvent(const char *ev);
+  void pushEvent(const String &ev);
   String takeEventsJson();
 
  private:

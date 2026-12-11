@@ -175,7 +175,7 @@ fn target_for(m: Mood, base_color: [f32; 3]) -> Target {
 }
 
 /// Frame-rate independent exponential smoothing.
-fn approach(cur: f32, target: f32, dt: f32, tau: f32) -> f32 {
+pub fn approach(cur: f32, target: f32, dt: f32, tau: f32) -> f32 {
     cur + (target - cur) * (1.0 - (-dt / tau).exp())
 }
 
