@@ -63,6 +63,21 @@ pub fn take_face_pick() -> Option<String> {
     FACE_PICK.lock().ok()?.take()
 }
 
+/// Focus mode / Locked In picked from the menu, drained by the main loop:
+/// ("focus", minutes; 0 = stop) or ("locked", 1 = on / 0 = off).
+static MODE_PICK: Mutex<Option<(&'static str, u64)>> = Mutex::new(None);
+pub fn take_mode_pick() -> Option<(&'static str, u64)> {
+    MODE_PICK.lock().ok()?.take()
+}
+fn pick_mode(kind: &'static str, v: u64) {
+    if let Ok(mut p) = MODE_PICK.lock() {
+        *p = Some((kind, v));
+    }
+}
+/// Set by the main loop each tick, for the menu's check marks.
+pub static FOCUS_ON: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+pub static LOCKED_ON: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 /// Personality picked from the menu, drained by the main loop.
 static PERSONA_PICK: Mutex<Option<String>> = Mutex::new(None);
 pub fn take_persona_pick() -> Option<String> {
@@ -1151,6 +1166,10 @@ impl Pet {
         const DLG0: usize = 261; // + index into the persona's dialogues (up to 30)
         const POS0: usize = 300; // + index into EDGES
         const PERS0: usize = 320; // + index into PERSONAS
+        const FOCUS0: usize = 340; // + index into FOCUS_MINS
+        const FOCUS_STOP: usize = 349;
+        const LOCKED: usize = 350;
+        const FOCUS_MINS: [u64; 4] = [25, 50, 90, 120];
         const VOICES: [(&str, &str); 8] = [
             ("Onyx - deep, commanding", "am_onyx"),
             ("Fenrir - bold", "am_fenrir"),
@@ -1257,6 +1276,17 @@ impl Pet {
             AppendMenuW(m, MF_SEPARATOR, 0, std::ptr::null());
             AppendMenuW(m, MF_STRING, OPEN, wide("Open Bell app").as_ptr());
             AppendMenuW(m, MF_SEPARATOR, 0, std::ptr::null());
+            let focus_on = FOCUS_ON.load(std::sync::atomic::Ordering::Relaxed);
+            let locked_on = LOCKED_ON.load(std::sync::atomic::Ordering::Relaxed);
+            let fm = CreatePopupMenu();
+            for (i, mins) in FOCUS_MINS.iter().enumerate() {
+                AppendMenuW(fm, MF_STRING, FOCUS0 + i, wide(&format!("{mins} min")).as_ptr());
+            }
+            AppendMenuW(fm, MF_SEPARATOR, 0, std::ptr::null());
+            AppendMenuW(fm, MF_STRING | if focus_on { 0 } else { MF_GRAYED }, FOCUS_STOP, wide("Stop focus").as_ptr());
+            AppendMenuW(m, MF_STRING | MF_POPUP | if focus_on { MF_CHECKED } else { 0 }, fm as usize, wide("Focus mode").as_ptr());
+            AppendMenuW(m, MF_STRING | if locked_on { MF_CHECKED } else { 0 }, LOCKED, wide("Locked In (no breaks, no blocking, just push)").as_ptr());
+            AppendMenuW(m, MF_SEPARATOR, 0, std::ptr::null());
             AppendMenuW(m, MF_STRING | MF_POPUP, tm as usize, wide("Timer").as_ptr());
             AppendMenuW(m, MF_STRING | MF_POPUP, sw as usize, wide("Stopwatch").as_ptr());
             AppendMenuW(m, MF_STRING | MF_POPUP, pm as usize, wide("Pomodoro").as_ptr());
@@ -1329,6 +1359,9 @@ impl Pet {
                         *p = Some((voices[c - VOICE0].1.clone(), String::new()));
                     }
                 }
+                c if (FOCUS0..FOCUS0 + FOCUS_MINS.len()).contains(&c) => pick_mode("focus", FOCUS_MINS[c - FOCUS0]),
+                FOCUS_STOP => pick_mode("focus", 0),
+                LOCKED => pick_mode("locked", if LOCKED_ON.load(std::sync::atomic::Ordering::Relaxed) { 0 } else { 1 }),
                 LYRICS => self.prefs.lyrics = !self.prefs.lyrics,
                 QUIET => self.prefs.quiet = !self.prefs.quiet,
                 FOLLOW => self.prefs.follow_mouse = !self.prefs.follow_mouse,

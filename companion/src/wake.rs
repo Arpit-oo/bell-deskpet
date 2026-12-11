@@ -24,6 +24,14 @@ pub static ENABLED: AtomicBool = AtomicBool::new(true);
 static PTT: AtomicBool = AtomicBool::new(false);
 /// Unix ms until which the next sentence counts as a command (tap of the hotkey).
 static LISTEN_UNTIL: AtomicU64 = AtomicU64::new(0);
+/// Heard "Hey Bell" alone: waiting for the command until this time (ms).
+static AWAIT_UNTIL: AtomicU64 = AtomicU64::new(0);
+
+/// Bell is listening to you right now (Alt+Space held, tapped, or after "Hey Bell"): Prime's ears light up.
+pub fn hearing() -> bool {
+    let now = now_ms();
+    PTT.load(Ordering::Relaxed) || LISTEN_UNTIL.load(Ordering::Relaxed) > now || AWAIT_UNTIL.load(Ordering::Relaxed) > now
+}
 /// Seconds after Bell stops talking during which a reply needs no wake word.
 const FOLLOW_UP_SECS: u64 = 8;
 
@@ -310,6 +318,7 @@ pub fn start(shared: SharedRef, tx: Sender<AppEvent>) {
             };
             awaiting = None;
             LISTEN_UNTIL.store(0, Ordering::Relaxed);
+            AWAIT_UNTIL.store(0, Ordering::Relaxed);
             // Talking to Bell directly means you want to hear the answer.
             if crate::voice::muted() && !has_phrase(&cmd, &STOP) {
                 crate::voice::set_muted(false);
@@ -325,6 +334,7 @@ pub fn start(shared: SharedRef, tx: Sender<AppEvent>) {
             if !ptt && cmd.split_whitespace().count() < 2 && !matches!(cmd.as_str(), "stop" | "pause" | "play" | "next") {
                 // Just the wake word: chime and listen for the command.
                 awaiting = Some(Instant::now());
+                AWAIT_UNTIL.store(now_ms() + 8000, Ordering::Relaxed);
                 crate::sound::play(crate::sound::Sound::Blip);
                 pet_anim("curious");
                 continue;

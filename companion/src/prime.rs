@@ -347,9 +347,87 @@ struct Pack {
     nameless: &'static str, // stands in for {name} when no name is set
 }
 
+// ---- Cat: smug, secretly devoted house cat. Dog: golden retriever who thinks you're the best.
+// "Meow", "purr", "woof"... are played as real recordings (petvoice.rs).
+const CAT_QUOTES: &[&str] = &[
+    "Meow. A cat naps sixteen hours a day and still catches the mouse. You can manage one task.",
+    "Purr. Small pounces, {name}. Nobody catches the whole house at once.",
+    "Mrrp. I don't chase every string. Pick one thing and stalk it.",
+    "Slow blink. That's cat for: I believe in you. Don't make it weird.",
+    "Meow. You can stare at the wall later. That's my job anyway.",
+    "Purr. Stretch, sip some water, then pounce.",
+    "Mrrow. Land on your feet, {name}. Then walk off like you meant to.",
+    "Meow. Even I get off the warm laptop when there's work. Okay, I don't. But you should.",
+];
+const CAT_ROLL_OUT: &[&str] = &[
+    "Meow. Twenty five minutes. I'll guard the door. Nobody gets in, especially your phone.",
+    "Mrrp. Hunt mode on. Quiet paws, sharp focus. Go.",
+    "Purr. Focus time. I'll be sitting on the distractions.",
+];
+const CAT_STAND_DOWN: &[&str] = &[
+    "Purr. Good hunt, {name}. Now we nap.",
+    "Meow. That'll do. I'm almost impressed. Almost.",
+    "Mrrp. Work's done. Feed me and go relax.",
+];
+const CAT_SPEECHES: &[&str] = &[
+    "Meow. Listen, {name}. I knock things off tables because I can. You knock tasks off lists because you choose to.      Choose to. One small pounce, then another. By tonight the list is empty and we both nap like royalty. Purr.",
+    "Mrrow. You think I'm lazy? I am patient. I wait, I watch, and when it's time, I move.      It's time, {name}. Move. Purr.",
+];
+const CAT_DIALOGUES: &[(&str, &str)] = &[
+    ("Slow blink", "Slow blink. That means I believe in you. Don't tell anyone."),
+    ("Pounce", "Meow. Crouch, wiggle, pounce. That's how we start tasks."),
+    ("Nap later", "Purr. Naps are a reward, {name}. Earn this one."),
+    ("Guard duty", "Mrrp. I'll sit on your phone. You sit on that task."),
+    ("Unimpressed", "Meow. That's it? I've seen you do better. Again."),
+    ("Proud", "Purr. Fine. You did well. I'm going to pretend I didn't say that."),
+    ("Hiss", "Hiss! Close that tab. Now."),
+    ("Knock it off", "Meow. I knock cups off the table. You knock tasks off the list. Go."),
+    ("Warm spot", "Purr. Your chair is warm because you sat in it. Keep it that way."),
+    ("Nine lives", "Mrrow. Messed up? I have nine lives. You get a new try every minute. Use one."),
+];
+const DOG_QUOTES: &[&str] = &[
+    "Woof! You're the best human and you can totally do this!",
+    "Arf! One task at a time, like one treat at a time! Let's go!",
+    "Woof woof! Every walk starts with one step out the door, {name}!",
+    "Arf! Drink some water! Then we work! Then we play!",
+    "Woof! I believe in you more than I believe in squirrels!",
+    "Arf arf! Good humans finish what they start! You're a good human!",
+    "Woof! Hard stuff is just a big stick. Grab it and run!",
+    "Arf! You did great yesterday. Let's do it again today!",
+];
+const DOG_ROLL_OUT: &[&str] = &[
+    "Woof! Focus time! Twenty five minutes! I'll sit right here and be a good boy!",
+    "Arf arf! Let's go let's go! No phone, just work!",
+    "Woof! Ready, set, fetch! Go get that task!",
+];
+const DOG_STAND_DOWN: &[&str] = &[
+    "Woof woof! You did it! Treat time! Walk time! Best day!",
+    "Arf! Done! You're the goodest human ever!",
+    "Woof! Great work today, {name}! Time for zoomies!",
+];
+const DOG_SPEECHES: &[&str] = &[
+    "Woof! {name}, listen! You're my favourite person in the whole world!      And my favourite person can finish anything! One task, then a treat! Then another task! Then a walk! Let's go! Arf arf!",
+    "Arf! Some days are rainy and nobody wants to go outside. But we go anyway, and it's always worth it!      Your work is like that, {name}! Let's go out there! Woof!",
+];
+const DOG_DIALOGUES: &[(&str, &str)] = &[
+    ("Best human", "Woof! You're the best human! Did you know? You are!"),
+    ("Fetch", "Arf! I'll throw the task, you fetch it! Ready? Go!"),
+    ("Zoomies", "Woof woof! Finish this and we do zoomies! Deal?"),
+    ("Good human", "Who's a good human? You are! Now do the thing! Arf!"),
+    ("Treat", "Woof! One task equals one treat! Let's earn a big one!"),
+    ("Squirrel", "Arf! Squirrel! No, wait. Focus. No squirrels. Work!"),
+    ("Walk", "Woof! You've been sitting a while! Stretch your legs, then back to it!"),
+    ("Missed you", "Arf arf! You're back! I missed you so much! Let's work!"),
+    ("Wag", "Wag wag! That's my tail. It wags when you work. Make it wag!"),
+    ("Proud pup", "Woof! I'm so proud of you, {name}! Best day ever!"),
+];
+
 const PRIME: Pack = Pack { quotes: QUOTES, roll_out: ROLL_OUT, stand_down: STAND_DOWN, speeches: SPEECHES, dialogues: PRIME_DIALOGUES, nameless: "soldier" };
 const ALL_MIGHT: Pack =
     Pack { quotes: AM_QUOTES, roll_out: AM_ROLL_OUT, stand_down: AM_STAND_DOWN, speeches: AM_SPEECHES, dialogues: AM_DIALOGUES, nameless: "young man" };
+
+const CAT: Pack = Pack { quotes: CAT_QUOTES, roll_out: CAT_ROLL_OUT, stand_down: CAT_STAND_DOWN, speeches: CAT_SPEECHES, dialogues: CAT_DIALOGUES, nameless: "human" };
+const DOG: Pack = Pack { quotes: DOG_QUOTES, roll_out: DOG_ROLL_OUT, stand_down: DOG_STAND_DOWN, speeches: DOG_SPEECHES, dialogues: DOG_DIALOGUES, nameless: "buddy" };
 
 const MODI: Pack =
     Pack { quotes: MODI_QUOTES, roll_out: MODI_ROLL_OUT, stand_down: MODI_STAND_DOWN, speeches: MODI_SPEECHES, dialogues: MODI_DIALOGUES, nameless: "मित्र" };
@@ -359,6 +437,8 @@ fn pack(persona: &str) -> &'static Pack {
     match persona {
         "allmight" => &ALL_MIGHT,
         "modi" => &MODI,
+        "cat" => &CAT,
+        "dog" => &DOG,
         _ => &PRIME,
     }
 }

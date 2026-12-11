@@ -696,5 +696,6 @@ EyeExpr Eyes::expr() const {
   e.sparkles = curSparkles_;
   e.stars = mods_.stars;
   e.tears = mods_.tears;
+  e.hear = anim_ == IdleAnim::Curious ? 1.0f : 0.0f;
   return e;
 }

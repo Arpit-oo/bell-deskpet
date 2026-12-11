@@ -89,6 +89,9 @@ pub struct Prefs {
     /// Off: every pop-up is spoken. Check-ins, reminders and replies always speak.
     #[serde(default)]
     pub quiet_chatter: bool,
+    /// Project folders (Claude Code terminals) whose alerts are ignored entirely.
+    #[serde(default)]
+    pub claude_muted: Vec<String>,
 }
 
 fn default_face_style() -> String {
@@ -123,6 +126,7 @@ impl Default for Prefs {
             wake: true,
             face_style: default_face_style(),
             quiet_chatter: false,
+            claude_muted: Vec::new(),
         }
     }
 }
@@ -156,6 +160,15 @@ pub struct Store {
     pub next_id: u64,
     #[serde(default)]
     pub notes: Vec<Note>,
+    /// Finished focus / pomodoro sessions, oldest first.
+    #[serde(default)]
+    pub focus_log: Vec<crate::focuslog::FocusSession>,
+    /// The session running now (checkpointed each minute, closed after a crash).
+    #[serde(default)]
+    pub focus_open: Option<crate::focuslog::FocusSession>,
+    /// The Locked In session running now.
+    #[serde(default)]
+    pub lock_open: Option<crate::focuslog::FocusSession>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]

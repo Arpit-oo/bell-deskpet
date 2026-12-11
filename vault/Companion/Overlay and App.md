@@ -1,6 +1,6 @@
 ---
 tags: [companion, ui]
-updated: 2026-12-06
+updated: 2026-12-11
 ---
 
 # Overlay and App
@@ -22,7 +22,7 @@ Text bar grows out of the notch while Bell talks; lyrics lip-sync with Spotify.
 
 ## App (`app.html` via `server.rs`, window = `appwin.rs`)
 
-Pages: Today (plan, "Plan my day"), Tasks (dump a list, Notepad inbox), **Ask Bell** (chat, mic), Notes, Pet (robot screens, timer, full screen), Settings, **Personality**. Plus Ctrl+K command palette.
+Pages (8, simplified 2026-12-07): **Today** (plan, "Plan my day"), **Talk** (chat, mic, the persona's dialogues as chips), **Tasks** (dump a list, Notepad inbox), **Routine** (reminders + habits), **Notes**, **Focus** (focus mode, Locked In, today's time by activity / coding by hour, focus log), **Robot** (one Timers card: countdown + pomodoro + stopwatch; screens, face, media, Expressions = mood + animation), **Personality** (persona cards grouped Characters / Pets / Moods, "Hear it" → `POST /api/hello`, name, day, sound toggles). Old Dialogues / Reminders / Habits / Stats pages were folded in. Plus Ctrl+K command palette.
 
 Style: dark/monochrome, Plus Jakarta Sans. Single embedded HTML file; `$` = querySelector.
 
@@ -80,3 +80,30 @@ Themed-eyes only (no portrait; "character" style shows them themed too, `Charact
 
 - **Vanilla eyes** (`face_style` classic) with cat / dog keep a hint of the pet, in the eye colour (`chars::vanilla_pet`, `Face::set_pet`): cat = black slit pupils on the eyes (fade on happy eyes), pointed ear outlines that flick, pink nose, ω mouth, whiskers; dog = round puppy pupils with a glint, floppy ear outlines that swing, nose, smile and a **tongue that always sticks out** (bobs slowly, pants when happy / talking). Previews: `.scratch/vanilla_cat_*.png`, `vanilla_dog_*.png`.
 - Right-click → **Personality**: every persona, grouped characters / styles / **Animals** (Cat, Dog). Goes through `prime::apply_persona` (same as the app: character → its trained voice, plain persona → Kokoro default).
+
+## Focus log (2026-12-07)
+
+App → **Focus** → *Focus log*: every focus-mode and pomodoro session (whoever started it: app, voice, AI, robot pomodoro) with date, time, length, planned, type, finished / stopped, distractions caught, the task that was up next. Totals: today, last 7 days, all time, % finished. Delete a row with ✕. **Export CSV / JSON** writes `bell-focus-log-<date>.csv|json` to Downloads and shows it in Explorer.
+- Rules (`focuslog.rs`): stopped sessions under a minute are skipped; a session that ran out always counts (finished = ended within 30 s of its planned end). If Bell was closed or the PC slept mid-session, it ends at the last minute checkpoint, as "stopped".
+
+## Locked In mode (2026-12-07)
+
+**Motivation only (2026-12-11):** Claude alerts make no sound or voice (badge stays), reminders and habit nudges wait until unlock.
+
+Turn on from the notch's right-click menu (**Locked In**), the app's Focus page, or `POST /api/locked {"on": bool}`. The notch menu also has **Focus mode** (25 / 50 / 90 / 120 min, Stop).
+- While on (`hype.rs`): no late-night sleep line, no song chatter, no distraction nudges, no milestone lines. A praise + push check-in every 30 min on the dot, counting the time locked in ("1 hour 30 minutes locked in").
+- Never minimises or blocks anything (it also overrides focus mode's auto-minimise). On a blocked-list app or any social site it shouts (`scold`, then `scold_hard`), every 45 s while it stays open, always spoken. 2 calm minutes reset it back to gentle.
+- Start / end lines per persona (`lock_start`, `lock_end`). Logged in the focus log as type "locked" (`store.lock_open`).
+- Robot: `"locked"` (seconds so far) in `/api/state` → `LOCKED 1:02:03` chip, counting up.
+
+### Minute counts in spoken lines
+Lines with `{m}` used the current window's minutes, which reset on every app switch, so Bell said "0 minutes" / "1 minutes". Now `Hype::stretch` uses the Locked In time, else the focus-mode time, else the coding stretch (switches under 5 min don't break it). Lines with `{m}` are skipped under 5 minutes, and "{m} minutes" is read as "1 hour 35 minutes".
+
+## Prime redesign + launch fixes (2026-12-11)
+
+- **New Prime helmet** (from Arpit's sheet): tall red-striped antennae, red-bordered ribbed crest, black visor with big glowing rounded eyes + brows, silver jaw, blue cheek vents. Same geometry on notch (`chars.rs prime`) and robot (`character.cpp prime`).
+- **Looks**: calm; **angry** (mood angry: red glow, V brows, frown, steam puffs); **sus** (mood sus: one squint, one raised brow, "?", sweat drop); **pumped** (happy/excited: sparkle irises, smirk, gold star); **hearing** (Bell listening: antennae glow, sound waves; notch = `wake::hearing()`, robot = the "curious" anim). Preview: `cargo test prime_looks -- --ignored` → `.scratch/prime_looks.png`.
+- **Every launch starts the robot on its face** (`Device::send_state`, first connect posts `/api/view face`). A pinned screen survived reboots and looked blank.
+- **Robot IP remembered** in `%APPDATA%\deskpet\pet_ip.txt`, used before the default host: no ~40 s rediscovery on start.
+- **Voice status** on the Personality page: "Prime loading" until the trained voice is up (~90 s), then "ready".
+- **Claude Code alerts** card (Personality page): per-terminal (project folder) switch. Muted = `prefs.claude_muted`, dropped in `/api/claude` (no sound, voice, badge). Seen list = `live.claude_seen`.

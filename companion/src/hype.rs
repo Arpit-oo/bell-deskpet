@@ -298,6 +298,31 @@ fn persona_lines(p: &str, kind: &str) -> &'static [&'static str] {
             "{label} will still be there later. Your goals won't wait. Lock in.",
         ],
         (_, "milestone") => &["{dur} locked in. You're on fire!", "{dur} deep. Beast mode, {name}.", "{dur} straight! Stand up, drink water, then keep going."],
+        // ---- Locked In mode: start / end ({dur} = how long), scolding on blocked apps ----
+        ("prime", "lock_start") => &["Locked in, {name}. No distractions, no retreat. The mission begins now.", "Then we commit, {name}. Eyes forward. I will hold the line with you."],
+        ("prime", "lock_end") => &["{dur} locked in. You held the line, {name}. I am proud of you.", "Mission paused after {dur}. Rest well, {name}. You earned it."],
+        ("prime", "scold") => &["{name}. {label}? We are locked in. Close it.", "Not now, {name}. {label} is not the mission. Return to your post."],
+        ("prime", "scold_hard") => &["{name}! I said close {label}! A leader keeps his word. NOW!", "Enough! {label} again?! You are better than this, {name}. Back to work!"],
+        ("allmight", "lock_start") => &["LOCKED IN! Ha ha ha! Young man, nothing can stop you now! Plus Ultra!", "Young man, it is time to become a hero! Lock in! Go beyond!"],
+        ("allmight", "lock_end") => &["{dur} locked in! Ha ha ha! That is the power of a true hero, young man!", "Splendid! {dur} of hero work! Rest those muscles, young man!"],
+        ("allmight", "scold") => &["Young man! {label}?! Heroes do not scroll! Close it!", "Hold it, young man! {label} won't make you a hero! Back to work!"],
+        ("allmight", "scold_hard") => &["YOUNG MAN! CLOSE {label} RIGHT NOW! A hero keeps his promise!", "Young man! I am serious! {label} again?! Smash that close button! NOW!"],
+        ("modi", "lock_start") => &["मित्रों, अब locked in! ना कोई बहाना, ना कोई रुकावट! चलिए!", "संकल्प ले लिया दोस्त! अब सिर्फ काम, सिर्फ focus!"],
+        ("modi", "lock_end") => &["{dur} locked in! शाबाश दोस्त, मुझे आप पर गर्व है!", "{dur} की तपस्या! अब थोड़ा आराम कीजिए, आपने कमाया है!"],
+        ("modi", "scold") => &["दोस्त! {label}? हम locked in हैं! बंद कीजिए!", "मित्रों, {label} बाद में! अभी कर्तव्य!"],
+        ("modi", "scold_hard") => &["दोस्त! मैंने कहा {label} बंद कीजिए! अभी के अभी!", "फिर से {label}?! संकल्प याद कीजिए! तुरंत बंद!"],
+        ("cat", "lock_start") => &["Mrrp. Locked in. I'll be watching. Always watching.", "Fine. We hunt now, {name}. No distractions."],
+        ("cat", "lock_end") => &["{dur} locked in. Purr. You may now pet me.", "{dur}. Acceptable. Very acceptable, {name}."],
+        ("cat", "scold") => &["Hiss. {label}? We're locked in, {name}. Close it.", "Mrrow! {label} is not a mouse. Stop chasing it."],
+        ("cat", "scold_hard") => &["HISS! {name}! CLOSE {label}! I will knock your phone off the desk!", "MEOW! {label} AGAIN?! I am deeply disappointed. Close it NOW!"],
+        ("dog", "lock_start") => &["Woof! Locked in! I'll guard the door! Let's go, {name}!", "Arf arf! Lock in time! I believe in you SO much!"],
+        ("dog", "lock_end") => &["{dur} locked in! WOOF! Best human ever! Treat time!", "Arf! {dur}! You did it! Zoomies!"],
+        ("dog", "scold") => &["Woof! {label}?! No no no! We're locked in! Close it!", "Grr... {label}. Bad tab! Back to work, {name}!"],
+        ("dog", "scold_hard") => &["WOOF WOOF! {name}! CLOSE {label}! I'm barking till you do!", "BARK! {label} AGAIN?! Back to work! NOW! Woof!"],
+        (_, "lock_start") => &["Locked in, {name}. Phone down, eyes up. Let's work.", "Lock in mode: on. No distractions. You've got this, {name}."],
+        (_, "lock_end") => &["{dur} locked in. That's how it's done, {name}.", "Unlocked after {dur}. Proud of you, {name}. Take a breather."],
+        (_, "scold") => &["{name}! {label}? You're locked in. Close it.", "Hey! {label} is not the work. Back to it, {name}."],
+        (_, "scold_hard") => &["{name}! CLOSE {label}! NOW! You said you were locked in!", "Seriously?! {label} AGAIN?! Close it and get back to work!"],
         (_, "greet") => &["Let's go, {name}! I've got your back.", "Hey {name}! Big day. Let's cook."],
         (_, "back") => &["Welcome back, {name}! Let's go!", "There you are! Let's get it."],
         (_, "code_start") => CODE_START,
@@ -352,6 +377,16 @@ pub struct Hype {
     next_checkin: Instant,
     /// The last line from tick() must be spoken even if chatter is quiet.
     urgent: bool,
+    /// Start of the current working stretch (coding; breaks under 5 min don't reset it).
+    work_start: Option<Instant>,
+    work_last: Option<Instant>,
+    /// Locked In mode: seconds since it started (None = off).
+    locked_secs: Option<u64>,
+    /// Focus mode: seconds since it started (None = off).
+    focus_secs: Option<u64>,
+    scolds: u32,
+    last_scold: Option<Instant>,
+    calm_since: Option<Instant>,
 }
 
 impl Hype {
@@ -375,6 +410,13 @@ impl Hype {
             persona: "hype".into(),
             next_checkin: now + Duration::from_secs(30 * 60),
             urgent: false,
+            work_start: None,
+            work_last: None,
+            locked_secs: None,
+            focus_secs: None,
+            scolds: 0,
+            last_scold: None,
+            calm_since: None,
         }
     }
 
@@ -393,8 +435,18 @@ impl Hype {
     /// A line of `kind` from the current personality, with placeholders filled.
     pub fn line(&mut self, kind: &str, act: Option<&Activity>, minutes: u64, task: &str) -> String {
         let lines = persona_lines(&self.persona.clone(), kind);
-        let l = lines[self.rand(lines.len())];
-        let mut s = crate::prime::fill_name(l, &self.name).replace("{m}", &minutes.to_string()).replace("{task}", task).replace("{dur}", &dur(minutes));
+        // A minute count only once there's a real stretch to praise (no "0 minutes" / "1 minutes").
+        let mut pool: Vec<&str> = lines.iter().copied().filter(|l| minutes >= 5 || !l.contains("{m}")).collect();
+        if pool.is_empty() {
+            pool = lines.to_vec();
+        }
+        let l = pool[self.rand(pool.len())];
+        let mut s = crate::prime::fill_name(l, &self.name)
+            .replace("{m} minutes", &dur(minutes))
+            .replace("{m} min", &dur(minutes))
+            .replace("{m}", &minutes.to_string())
+            .replace("{task}", task)
+            .replace("{dur}", &dur(minutes));
         if let Some(a) = act {
             s = s.replace("{label}", &a.label);
         }
@@ -423,6 +475,81 @@ impl Hype {
     /// Minutes between random hype lines: (min, spread).
     fn random_window(&self) -> (u64, usize) {
         [(25, 16), (12, 9), (6, 5)][self.level as usize]
+    }
+
+    /// Locked In / focus mode state, each tick: seconds since each started (None = off).
+    pub fn set_modes(&mut self, now: Instant, locked_secs: Option<u64>, focus_secs: Option<u64>) {
+        if locked_secs.is_some() && self.locked_secs.is_none() {
+            self.next_checkin = now + Duration::from_secs(30 * 60); // first encouragement at 30 min
+        }
+        self.locked_secs = locked_secs;
+        self.focus_secs = focus_secs;
+    }
+
+    pub fn locked_secs_now(&self) -> Option<u64> {
+        self.locked_secs
+    }
+
+    pub fn locked(&self) -> bool {
+        self.locked_secs.is_some()
+    }
+
+    /// "Locked in" / "unlocked after 1 hour" line (always spoken).
+    pub fn lock_line(&mut self, now: Instant, on: bool, minutes: u64) -> Say {
+        let text = if !on && minutes < 5 {
+            format!("Unlocked. Come back when you're ready, {}.", self.name) // no "0 minutes locked in"
+        } else {
+            self.line(if on { "lock_start" } else { "lock_end" }, None, minutes, "")
+        };
+        self.last_say = Some(now);
+        Say { text, mood: if on { "excited" } else { "love" }, ms: 7000, sound: if on { Sound::Start } else { Sound::Chime } }
+    }
+
+    /// Locked In and on a blocked app: shout, harder each time, every 45 s while it stays open.
+    /// Always spoken. Nothing is closed or minimised.
+    pub fn scold(&mut self, now: Instant, act: &Activity) -> Option<Say> {
+        self.calm_since = None;
+        if self.last_scold.is_some_and(|t| now.duration_since(t) < Duration::from_secs(45)) {
+            return None;
+        }
+        self.last_scold = Some(now);
+        self.scolds += 1;
+        let kind = if self.scolds <= 1 { "scold" } else { "scold_hard" };
+        let text = self.line(kind, Some(act), 0, "");
+        self.last_say = Some(now);
+        self.urgent = true;
+        Some(Say { text, mood: "angry", ms: 6000, sound: Sound::Buzz })
+    }
+
+    /// Off the blocked app: after 2 calm minutes the next slip starts gentle again.
+    pub fn calm(&mut self, now: Instant) {
+        let since = *self.calm_since.get_or_insert(now);
+        if now.duration_since(since) >= Duration::from_secs(120) {
+            self.scolds = 0;
+            self.last_scold = None;
+        }
+    }
+
+    /// Minutes to praise: Locked In time, else focus-mode time, else the coding stretch
+    /// (short switches away don't reset it), else this activity's minutes.
+    fn stretch(&mut self, now: Instant, act: &Activity, minutes: u64) -> u64 {
+        if act.category == Category::Code {
+            if self.work_last.is_none_or(|t| now.duration_since(t) > Duration::from_secs(5 * 60)) {
+                self.work_start = Some(now);
+                self.milestones_hit.clear();
+            }
+            self.work_last = Some(now);
+        }
+        if let Some(s) = self.locked_secs {
+            return s / 60;
+        }
+        if let Some(s) = self.focus_secs {
+            return s / 60;
+        }
+        match (act.category, self.work_start) {
+            (Category::Code, Some(t)) => (now.duration_since(t).as_secs() / 60).max(minutes),
+            _ => minutes,
+        }
     }
 
     /// Minutes between check-ins: (min, spread).
@@ -455,7 +582,8 @@ impl Hype {
 
     fn schedule_checkin(&mut self, now: Instant) {
         let (base, spread) = self.checkin_window();
-        let mins = base + self.rand(spread) as u64;
+        // Locked In: encouragement every 30 minutes on the dot.
+        let mins = if self.locked() { 30 } else { base + self.rand(spread) as u64 };
         self.next_checkin = now + Duration::from_secs(mins * 60);
     }
 
@@ -483,6 +611,9 @@ impl Hype {
         hour: u32,
         day: u32,
     ) -> Option<Say> {
+        let raw_minutes = minutes;
+        let minutes = self.stretch(now, act, raw_minutes);
+        let locked = self.locked();
         // 1. Greeting on startup (always).
         if !self.started {
             self.started = true;
@@ -498,7 +629,6 @@ impl Hype {
                 return self.emit(now, text, "happy", 5000);
             }
             if t.to == Category::Code {
-                self.milestones_hit.clear();
                 if t.from != Category::Code && self.can_talk(now) {
                     let text = self.line("code_start", Some(act), minutes, "");
                     return self.emit(now, text, "excited", 5000);
@@ -509,8 +639,8 @@ impl Hype {
             }
         }
 
-        // 3. Focus milestones while coding.
-        if act.category == Category::Code {
+        // 3. Focus milestones while coding (Locked In has its own 30-min check-ins).
+        if act.category == Category::Code && !locked {
             let next_milestone = match self.milestones_hit.last().copied() {
                 None => 25,
                 Some(25) => 50,
@@ -534,29 +664,30 @@ impl Hype {
             Category::Game => Some(60),
             _ => None,
         };
-        if let Some(after) = nudge_after {
+        // (Locked In scolds right away instead, from the main loop.)
+        if let Some(after) = nudge_after.filter(|_| !locked) {
             let due = match self.last_nudge_min {
-                None => minutes >= after,
-                Some(last) => minutes >= last + 15,
+                None => raw_minutes >= after,
+                Some(last) => raw_minutes >= last + 15,
             };
             if due && self.can_talk(now) {
-                self.last_nudge_min = Some(minutes);
-                let text = self.line("nudge", Some(act), minutes, "");
+                self.last_nudge_min = Some(raw_minutes);
+                let text = self.line("nudge", Some(act), raw_minutes, "");
                 return self.emit(now, text, "sus", 7000);
             }
         }
 
-        // 5. New song.
+        // 5. New song (not while Locked In: motivation only).
         if music.playing && !music.track.is_empty() && music.track != self.last_track {
             self.last_track = music.track.clone();
-            if self.level > 0 && self.can_talk(now) {
+            if self.level > 0 && !locked && self.can_talk(now) {
                 let text = format!("Now vibing: {}", music.track);
                 return self.emit(now, text, "music", 5000);
             }
         }
 
-        // 6. Late night, once per night.
-        if (1..=4).contains(&hour) && act.category != Category::Away && self.late_night_day != day {
+        // 6. Late night, once per night (never while Locked In).
+        if (1..=4).contains(&hour) && act.category != Category::Away && self.late_night_day != day && !locked {
             self.late_night_day = day;
             let text = format!("It's {} AM... sleep is a feature too, {}.", hour, self.name);
             return self.emit(now, text, "sleepy", 7000);
@@ -568,6 +699,7 @@ impl Hype {
             self.schedule_checkin(now);
             let (kind, mood) = match act.category {
                 Category::Code => ("push_work", "excited"),
+                _ if locked => ("push_work", "excited"), // Locked In: always praise + push
                 Category::Video | Category::Social | Category::Game => ("push_drift", "sus"),
                 _ => ("push", "excited"),
             };
@@ -577,7 +709,7 @@ impl Hype {
             self.urgent = true;
             return self.emit(now, text, mood, 8000);
         }
-        if act.category == Category::Away {
+        if act.category == Category::Away && !locked {
             // Coming back from away starts a fresh check-in clock.
             self.schedule_checkin(now);
         }
@@ -626,10 +758,26 @@ mod tests {
     #[test]
     fn every_persona_has_checkin_lines() {
         for p in ["prime", "allmight", "modi", "bro", "coach", "butler", "chill", "kawaii", "hype", "cat", "dog"] {
-            for k in ["push_work", "push", "push_drift", "milestone"] {
+            for k in ["push_work", "push", "push_drift", "milestone", "lock_start", "lock_end", "scold", "scold_hard"] {
                 assert!(!persona_lines(p, k).is_empty(), "{p} {k}");
                 assert!(!std::ptr::eq(persona_lines(p, k), GENERIC_HYPE), "{p} {k} fell through");
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod lock_tests {
+    use super::*;
+
+    #[test]
+    fn no_tiny_minute_counts() {
+        let mut h = Hype::new("Arpit".into(), Instant::now());
+        h.set_persona("prime", "Arpit");
+        for _ in 0..40 {
+            let s = h.line("code_hype", None, 1, "");
+            assert!(!s.contains(" 1 minutes") && !s.contains(" 0 minutes") && !s.contains("1 min"), "{s}");
+        }
+        assert!(h.line("milestone", None, 95, "").contains("1 hour 35 minutes"));
     }
 }

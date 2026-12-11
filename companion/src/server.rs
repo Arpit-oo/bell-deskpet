@@ -28,6 +28,12 @@ pub struct Live {
     pub pet_online: bool,
     /// unix seconds when focus mode ends (0 = off)
     pub focus_until: u64,
+    /// "pomodoro" when the robot's pomodoro started it (for the focus log), else "".
+    pub focus_kind: String,
+    /// unix seconds Locked In mode started (0 = off).
+    pub locked_since: u64,
+    /// Claude Code project folders seen this session, newest first (for the mute list).
+    pub claude_seen: Vec<String>,
 }
 
 pub struct Shared {
@@ -146,6 +152,8 @@ fn state_json(sh: &Shared) -> Value {
             "label": sh.live.label, "category": sh.live.category, "minutes": sh.live.minutes,
             "playing": sh.live.playing, "track": sh.live.track, "artist": sh.live.artist,
             "pet_online": sh.live.pet_online, "focus_left_s": focus_left,
+            "locked_s": if sh.live.locked_since > 0 { unix_now().saturating_sub(sh.live.locked_since) } else { 0 }, "locked": sh.live.locked_since > 0,
+            "claude_seen": sh.live.claude_seen,
         },
     })
 }
@@ -169,6 +177,45 @@ fn handle(mut req: Request, shared: &SharedRef, tx: &Sender<AppEvent>, proxy: &u
     if path == "/api/pet-url" {
         let url = crate::device::current_base().unwrap_or_else(|| format!("http://{pet_host}"));
         let _ = req.respond(json_resp(json!({ "ok": true, "url": url }), 200));
+        return;
+    }
+
+    // Focus log: list, export (writes to Downloads, shows it in Explorer), delete one.
+    if path == "/api/focus/log" && method == Method::Get {
+        let sh = shared.lock().unwrap();
+        let mut list: Vec<_> = sh.store.focus_log.iter().rev().cloned().collect();
+        let mut open = vec![];
+        for o in [&sh.store.lock_open, &sh.store.focus_open].into_iter().flatten() {
+            list.insert(0, o.clone());
+            open.push(o.id);
+        }
+        drop(sh);
+        let _ = req.respond(json_resp(json!({ "ok": true, "sessions": list, "open": open }), 200));
+        return;
+    }
+    if path == "/api/focus/export" {
+        let fmt = if url.contains("fmt=json") { "json" } else { "csv" };
+        let list = shared.lock().unwrap().store.focus_log.clone();
+        let resp = match crate::focuslog::export(&list, fmt) {
+            Ok(p) => {
+                let _ = std::process::Command::new("explorer").arg(format!("/select,{}", p.display())).spawn();
+                json_resp(json!({ "ok": true, "path": p.display().to_string(), "count": list.len() }), 200)
+            }
+            Err(e) => json_resp(json!({ "ok": false, "err": e }), 500),
+        };
+        let _ = req.respond(resp);
+        return;
+    }
+    if let Some(id) = (method == Method::Delete).then(|| id_from(&path, "/api/focus/log/")).flatten() {
+        let mut sh = shared.lock().unwrap();
+        let before = sh.store.focus_log.len();
+        sh.store.focus_log.retain(|s| s.id != id);
+        let ok = sh.store.focus_log.len() < before;
+        if ok {
+            sh.store.save();
+        }
+        drop(sh);
+        let _ = req.respond(json_resp(json!({ "ok": ok }), if ok { 200 } else { 404 }));
         return;
     }
 
@@ -378,16 +425,38 @@ fn handle(mut req: Request, shared: &SharedRef, tx: &Sender<AppEvent>, proxy: &u
                     let _ = tx.send(AppEvent::FocusStarted(mins as u32));
                 }
             }
+            (Method::Post, "/api/locked") => {
+                // Locked In mode: {"on": bool} (missing = toggle). The main loop speaks and logs it.
+                let on = body["on"].as_bool().unwrap_or(sh.live.locked_since == 0);
+                sh.live.locked_since = match (on, sh.live.locked_since) {
+                    (false, _) => 0,
+                    (true, 0) => unix_now(),
+                    (true, t) => t,
+                };
+                changed = false;
+            }
             (Method::Post, "/api/claude") => {
                 changed = false;
-                let _ = tx.send(AppEvent::Claude {
-                    state: body["state"].as_str().unwrap_or("none").to_string(),
-                    project: body["project"].as_str().unwrap_or("").to_string(),
-                });
+                let project = body["project"].as_str().unwrap_or("").to_string();
+                if !project.is_empty() {
+                    let seen = &mut sh.live.claude_seen;
+                    seen.retain(|p| *p != project);
+                    seen.insert(0, project.clone());
+                    seen.truncate(12);
+                }
+                // Muted terminal (Personality page): ignored completely, no sound, badge or voice.
+                if !sh.store.prefs.claude_muted.contains(&project) {
+                    let _ = tx.send(AppEvent::Claude { state: body["state"].as_str().unwrap_or("none").to_string(), project });
+                }
             }
             (Method::Post, "/api/test-sound") => {
                 changed = false;
                 sound::play(Sound::Chime);
+            }
+            (Method::Post, "/api/hello") => {
+                // "Hear it" on the Personality page: the persona's hello, in its own voice.
+                changed = false;
+                crate::voice::speak(crate::prime::hello(&sh.store.prefs.personality));
             }
             _ => return Err("not found"),
         }
