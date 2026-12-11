@@ -1,6 +1,6 @@
 ---
 tags: [companion, rust]
-updated: 2026-12-06
+updated: 2026-12-07
 ---
 
 # Companion (bell.exe)
@@ -31,7 +31,9 @@ Back to [[00 Home]] · Code: `companion/` · Rust, no Electron, ~50 MB idle
 | `device.rs` | HTTP link to the robot, ARP rediscovery of its IP |
 | `planner.rs` | "What fits today" from tasks + free time |
 | `store.rs` | `data.json`: tasks, reminders, habits, notes, prefs, stats |
-| `sound.rs` | Synth chimes (Blip, Chime, Start…), synthesized **Meow / Bark** (formant-shaped harmonics, `voiced()`), WAV playback. `cargo test write_pet_sounds -- --ignored` → `.scratch/meow.wav`, `bark.wav` |
+| `focuslog.rs` | Focus session log: opens / checkpoints (each minute) / closes sessions from `live.focus_until`, distractions, CSV / JSON export to Downloads. API `GET /api/focus/log`, `GET /api/focus/export?fmt=csv|json`, `DELETE /api/focus/log/<id>`. Data: `focus_log` + `focus_open` in `data.json` |
+| `sound.rs` | Synth chimes (Blip, Chime, Start…), **Meow / Bark** = real recordings from `petvoice`, WAV playback, `speed_up` |
+| `petvoice.rs` | Cat/Dog talk like real pets: "meow/purr/mrrp/hiss/woof/arf" in a line play real recordings (`companion/assets/pets/*.wav`, sources in `CREDITS.md`), the rest is spoken pitched up (cat ×1.12, dog ×1.06). Lines with no pet word start with a small mrrp/arf |
 | `win.rs` | Small Win32 wrappers |
 
 ## Prefs that matter (`store.rs` → `data.json`)

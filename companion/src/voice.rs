@@ -7,6 +7,8 @@ use std::sync::Mutex;
 
 use serde_json::{json, Value};
 
+use crate::petvoice::Chunk;
+
 const NO_WINDOW: u32 = 0x0800_0000;
 const VOICE: &str = "en_US-lessac-medium.onnx";
 const STT_MODEL: &str = "ggml-small.en.bin";
@@ -175,6 +177,17 @@ static SPOKE_AT: Mutex<Option<std::time::Instant>> = Mutex::new(None);
 static CFG: Mutex<(String, String)> = Mutex::new((String::new(), String::new()));
 const TTS_PORT: u16 = 8179;
 const TTS_SCRIPT: &str = include_str!("../tts/tts_server.py");
+
+static PET: Mutex<String> = Mutex::new(String::new());
+
+/// Current persona: Cat and Dog swap "meow"/"woof" for real recordings (`petvoice`).
+pub fn set_persona(persona: &str) {
+    if let Ok(mut p) = PET.lock() {
+        if *p != persona {
+            *p = persona.to_string();
+        }
+    }
+}
 
 /// Voice id + style from prefs (main loop keeps this in sync).
 pub fn configure(voice: &str, style: &str) {
@@ -486,7 +499,14 @@ pub fn speak_with(text: &str, on_start: Option<Box<dyn FnOnce() + Send>>) {
     std::thread::spawn(move || {
         let _g = SPEAK_LOCK.lock();
         // Sentence by sentence: render the next one while the current one plays.
-        let parts = sentences(&text);
+        // Pets: each sentence becomes spoken bits and real meow/woof recordings.
+        let pet = PET.lock().map(|p| p.clone()).unwrap_or_default();
+        let parts: Vec<Chunk> = if crate::petvoice::is_pet(&pet) {
+            sentences(&text).iter().enumerate().flat_map(|(i, s)| crate::petvoice::split(&pet, s, i)).collect()
+        } else {
+            sentences(&text).into_iter().map(Chunk::Say).collect()
+        };
+        let lift = crate::petvoice::pitch(&pet);
         let (wtx, wrx) = std::sync::mpsc::sync_channel::<Option<PathBuf>>(1);
         std::thread::spawn(move || {
             for (i, part) in parts.iter().enumerate() {
@@ -494,8 +514,16 @@ pub fn speak_with(text: &str, on_start: Option<Box<dyn FnOnce() + Send>>) {
                     break;
                 }
                 let wav = std::env::temp_dir().join(format!("bell-say-{}-{gen}-{i}.wav", std::process::id()));
+                let part = match part {
+                    Chunk::Sound(b) => {
+                        let _ = wtx.send(std::fs::write(&wav, b).is_ok().then_some(wav));
+                        continue;
+                    }
+                    Chunk::Say(t) => t,
+                };
                 // Trained RVC voice if selected and its server is up; else Kokoro; else Piper.
                 let bytes = rvc_selected().filter(|_| rvc_up()).and_then(|v| rvc_wav(part, &v)).or_else(|| kokoro_wav(part));
+                let bytes = bytes.map(|b| if lift != 1.0 { crate::sound::speed_up(&b, lift) } else { b });
                 let ok = match bytes {
                     Some(bytes) => std::fs::write(&wav, bytes).is_ok(),
                     None => piper_wav(part, &wav),

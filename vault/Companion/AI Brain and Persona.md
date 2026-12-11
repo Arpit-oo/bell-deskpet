@@ -1,6 +1,6 @@
 ---
 tags: [companion, ai, persona]
-updated: 2026-12-06
+updated: 2026-12-07
 ---
 
 # AI Brain and Persona
@@ -87,7 +87,9 @@ Related: [[Talking to Bell]]
 ## Cat and Dog personas (2026-12-06)
 
 - **Cat**: smug, secretly devoted house cat ("Mrrp", "Purr", "pounce on the next task"). **Dog**: excitable golden retriever ("Woof!", "good human", "zoomies"). Lines for every hype kind in `hype.rs`, prompt style in `ai.rs`, hello in `prime.rs`.
-- **Claude needs you**: the cat plays a synthesized **meow**, the dog a **bark** (instead of the chime), then says its line (`commands::claude_line`).
+- **Real pet voice (2026-12-07)**: `petvoice.rs` swaps "meow", "purr", "mrrp", "hiss", "woof", "arf"... for real recordings (Wikimedia Commons, CC0 / public domain / CC BY-SA, see `companion/assets/pets/CREDITS.md`); words between are spoken a bit higher. `voice::set_persona` tells the speaker who's talking.
+- **Own packs (2026-12-07)**: `prime.rs` `CAT` / `DOG` packs (quotes, roll out, stand down, speeches, 10 dialogues each). Before, they fell back to Prime's lines.
+- **Claude needs you**: with voice on the pet just says its line (which opens with a real meow / woof); voice off → the real meow / bark plays as the alert.
 - Faces: themed eyes with ears / nose / whiskers, see [[Overlay and App#Cat and Dog faces (2026-12-06)]]; robot too.
 - Picking a plain persona while a character's trained voice is on would get flipped back (voice and persona move together), so `server.rs` switches to `prime::default_voice`: cat → `af_heart`, dog → `am_puck`, butler → `bm_george`, else `am_onyx`.
 

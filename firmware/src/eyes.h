@@ -19,6 +19,7 @@ struct EyeExpr {
   float lid = 0;       // 0..1 eyelids down (sleepy / eye roll / cry)
   float wink = 0;      // 0..1 right eye closed
   float hearts = 0, sparkles = 0, stars = 0, tears = 0;
+  float hear = 0;      // 1 during the Curious animation (Bell is listening)
 };
 
 // Short expressive animations played while idle.

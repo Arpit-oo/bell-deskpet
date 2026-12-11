@@ -624,6 +624,9 @@ impl Face {
                 joy: joy.max(self.sing_amt * 0.5),
                 sad: if self.mood == Mood::Sad { 1.0 } else { 0.0 },
                 sparkles: self.sparkles,
+                angry: if self.mood == Mood::Angry { 1.0 } else { 0.0 },
+                sus: if self.mood == Mood::Sus { 1.0 } else { 0.0 },
+                hearing: if crate::wake::hearing() { 1.0 } else { 0.0 },
             };
             a
         };

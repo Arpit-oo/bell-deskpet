@@ -38,6 +38,7 @@ impl Character {
 }
 
 /// Animation inputs, all computed by `Face`.
+#[derive(Clone, Copy)]
 pub struct Anim {
     pub now: f32,
     /// 1 = eyes open, ~0 = closed (blink / sleepy)
@@ -52,6 +53,10 @@ pub struct Anim {
     pub joy: f32,
     pub sad: f32,
     pub sparkles: f32,
+    /// 0..1 moods Prime draws (angry / sus) and "listening to you" (wake word / Alt+Space).
+    pub angry: f32,
+    pub sus: f32,
+    pub hearing: f32,
 }
 
 const SS: BlendMode = BlendMode::SourceOver;
@@ -256,59 +261,206 @@ fn all_might(layer: &mut Pixmap, fx: &mut Pixmap, cx: f32, cy: f32, k: f32, a: &
 
 // ------------------------------------------------------------------ Optimus Prime (helmet)
 
+/// Open polyline as straight segments (same as the robot's version, so both match).
+fn polyline(p: &mut Pen, pts: &[(f32, f32)], w: f32, col: Color) {
+    for s in pts.windows(2) {
+        p.line(s[0].0, s[0].1, s[1].0, s[1].1, w, col);
+    }
+}
+
+/// Points along an ellipse arc (angles in radians, 0 = right, y down).
+fn arc_pts(cx: f32, cy: f32, rx: f32, ry: f32, a0: f32, a1: f32, n: usize) -> Vec<(f32, f32)> {
+    (0..=n).map(|i| a0 + (a1 - a0) * i as f32 / n as f32).map(|t| (cx + rx * t.cos(), cy + ry * t.sin())).collect()
+}
+
+/// Four-point sparkle star.
+fn star4(p: &mut Pen, x: f32, y: f32, r: f32, col: Color) {
+    let q = r * 0.28;
+    p.poly(&[(x, y - r), (x + q, y - q), (x + r, y), (x + q, y + q), (x, y + r), (x - q, y + q), (x - r, y), (x - q, y - q)], col);
+}
+
+/// Prime's expression, from mood + listening (design: Arpit's helmet sheet, 2026-12-11).
+#[derive(Clone, Copy, PartialEq)]
+enum PrimeLook {
+    Calm,
+    Angry,
+    Sus,
+    Pumped, // motivational: sparkle eyes, smirk
+    Hearing,
+}
+
+fn prime_look(a: &Anim) -> PrimeLook {
+    if a.hearing > 0.5 {
+        PrimeLook::Hearing
+    } else if a.angry > 0.5 {
+        PrimeLook::Angry
+    } else if a.sus > 0.5 {
+        PrimeLook::Sus
+    } else if a.joy > 0.3 || a.sparkles > 0.3 {
+        PrimeLook::Pumped
+    } else {
+        PrimeLook::Calm
+    }
+}
+
 fn prime(layer: &mut Pixmap, fx: &mut Pixmap, cx: f32, cy: f32, k: f32, a: &Anim) {
-    let blue = c(42, 84, 205);
-    let blue_dk = c(24, 46, 132);
-    let silver = c(204, 210, 218);
-    let silver_dk = c(140, 148, 160);
-    let visor = c(14, 22, 48);
-    let pulse = 0.75 + 0.25 * (a.now / 450.0).sin();
-    let glow = (pulse + a.talk * 0.3).min(1.0);
+    let blue = c(40, 86, 190);
+    let blue_lt = c(70, 128, 220);
+    let blue_dk = c(26, 56, 140);
+    let red = c(214, 32, 56);
+    let silver = c(196, 202, 210);
+    let silver_dk = c(132, 140, 152);
+    let visor = c(4, 6, 10);
+    let white = c(250, 252, 255);
+    let look = prime_look(a);
+    let (gr, gg, gb) = if look == PrimeLook::Angry { (255u8, 70u8, 60u8) } else { (60u8, 210u8, 255u8) };
+    let pulse = 0.8 + 0.2 * (a.now / 450.0).sin();
+    let lx = a.look_x * 3.0 + if look == PrimeLook::Hearing { 3.0 * (a.now / 900.0).sin() } else { 0.0 };
 
     let mut p = Pen { s: layer, cx, cy, k, mode: SS };
-    // Antennae
-    p.rrect(-48.0, -74.0, 8.0, 48.0, 3.0, blue);
-    p.rrect(40.0, -74.0, 8.0, 48.0, 3.0, blue);
-    p.rrect(-48.0, -74.0, 8.0, 8.0, 3.0, c(110, 150, 240));
-    p.rrect(40.0, -74.0, 8.0, 8.0, 3.0, c(110, 150, 240));
-    // Ear panels
-    p.rrect(-56.0, -24.0, 16.0, 50.0, 5.0, blue_dk);
-    p.rrect(40.0, -24.0, 16.0, 50.0, 5.0, blue_dk);
-    // Helmet dome
-    p.rrect(-42.0, -52.0, 84.0, 64.0, 20.0, blue);
-    // Silver crest
-    p.poly(&[(-9.0, -10.0), (-7.0, -50.0), (0.0, -58.0), (7.0, -50.0), (9.0, -10.0)], silver);
-    p.line(0.0, -54.0, 0.0, -14.0, 1.6, silver_dk);
-    // Faceplate
-    p.poly(&[(-37.0, -4.0), (37.0, -4.0), (31.0, 40.0), (12.0, 58.0), (-12.0, 58.0), (-31.0, 40.0)], silver);
-    p.poly(&[(-37.0, -4.0), (-22.0, 4.0), (-30.0, 36.0)], blue_dk);
-    p.poly(&[(37.0, -4.0), (22.0, 4.0), (30.0, 36.0)], blue_dk);
-    // Visor + glowing eyes
-    p.rrect(-35.0, -16.0, 70.0, 15.0, 4.0, visor);
-    let eh = (6.5 * a.open).max(1.2);
-    let lx = a.look_x * 3.0;
-    let eye = ca(80, 222, 255, glow);
-    p.poly(&[(-30.0 + lx, -12.0), (-10.0 + lx, -10.0), (-10.0 + lx, -10.0 + eh), (-28.0 + lx, -12.0 + eh)], eye);
-    p.poly(&[(30.0 + lx, -12.0), (10.0 + lx, -10.0), (10.0 + lx, -10.0 + eh), (28.0 + lx, -12.0 + eh)], eye);
-    // Mouthplate with vents that light up while talking
-    p.rrect(-21.0, 8.0, 42.0, 36.0, 7.0, silver_dk);
-    for x in [-11.0, 0.0, 11.0] {
-        p.line(x, 13.0, x, 39.0, 3.2, c(96, 104, 118));
-        if a.talk > 0.05 {
-            let lit = a.mouth * a.talk;
-            p.line(x, 13.0, x, 39.0, 2.0, ca(90, 225, 255, lit));
+    // Antennae: tall, leaning out, red stripe. Lit up while listening.
+    for sd in [-1.0f32, 1.0] {
+        p.poly(&[(sd * 44.0, -10.0), (sd * 56.0, -80.0), (sd * 62.0, -76.0), (sd * 54.0, -8.0)], blue);
+        p.poly(&[(sd * 52.0, -28.0), (sd * 57.0, -60.0), (sd * 59.5, -58.0), (sd * 55.0, -26.0)], red);
+        if look == PrimeLook::Hearing {
+            p.line(sd * 55.0, -24.0, sd * 59.0, -72.0, 2.4, ca(120, 235, 255, pulse));
+        }
+        // Inner fins beside the dome
+        p.poly(&[(sd * 34.0, -36.0), (sd * 40.0, -62.0), (sd * 44.0, -34.0)], blue);
+        // Red ear cylinders + blue ear blocks
+        p.rrect(if sd < 0.0 { -60.0 } else { 48.0 }, -4.0, 12.0, 34.0, 5.0, red);
+        p.rrect(if sd < 0.0 { -52.0 } else { 40.0 }, -14.0, 12.0, 46.0, 4.0, blue_dk);
+    }
+    // Dome with red side bands
+    p.rrect(-44.0, -52.0, 88.0, 60.0, 26.0, blue);
+    p.rrect(-36.0, -44.0, 8.0, 34.0, 3.0, red);
+    p.rrect(28.0, -44.0, 8.0, 34.0, 3.0, red);
+    // Brow band: lighter top edge, V cut into the visor
+    p.poly(&[(-48.0, -26.0), (48.0, -26.0), (48.0, -14.0), (0.0, -4.0), (-48.0, -14.0)], blue);
+    p.poly(&[(-48.0, -26.0), (48.0, -26.0), (48.0, -23.0), (-48.0, -23.0)], blue_lt);
+    // Crest: red shield, ribbed silver core
+    p.poly(&[(-11.0, -64.0), (11.0, -64.0), (14.0, -24.0), (0.0, -8.0), (-14.0, -24.0)], red);
+    p.poly(&[(-6.0, -58.0), (6.0, -58.0), (8.0, -26.0), (0.0, -16.0), (-8.0, -26.0)], silver);
+    for y in [-48.0, -39.0, -30.0] {
+        p.line(-6.5, y, 6.5, y, 1.4, silver_dk);
+    }
+    // Black visor
+    p.poly(&[(-38.0, -14.0), (0.0, -4.0), (38.0, -14.0), (38.0, 30.0), (-38.0, 30.0)], visor);
+    // Cheek blocks with vents, silver jaw, chin
+    for sd in [-1.0f32, 1.0] {
+        p.poly(&[(sd * 48.0, -14.0), (sd * 38.0, -14.0), (sd * 38.0, 30.0), (sd * 48.0, 34.0)], blue_dk);
+        p.poly(&[(sd * 50.0, 16.0), (sd * 30.0, 22.0), (sd * 30.0, 52.0), (sd * 46.0, 46.0)], blue_lt);
+        p.rrect(if sd < 0.0 { -44.0 } else { 36.0 }, 28.0, 8.0, 16.0, 1.5, silver);
+        for y in [33.0, 38.0] {
+            p.line(sd * 44.0, y, sd * 36.0, y, 1.0, silver_dk);
         }
     }
-    p.rrect(-14.0, 46.0, 28.0, 6.0, 2.0, silver_dk);
-    // Glow halo + scan line on the fx layer
+    p.poly(&[(-38.0, 26.0), (-24.0, 32.0), (-18.0, 44.0), (18.0, 44.0), (24.0, 32.0), (38.0, 26.0), (30.0, 38.0), (18.0, 52.0), (-18.0, 52.0), (-30.0, 38.0)], silver);
+    p.poly(&[(-11.0, 46.0), (11.0, 46.0), (14.0, 58.0), (-14.0, 58.0)], silver);
+    p.line(-18.0, 44.0, 18.0, 44.0, 1.2, silver_dk);
+
+    // Eyes (glow first, on the fx layer)
+    let open = a.open.clamp(0.0, 1.0);
+    for sd in [-1.0f32, 1.0] {
+        let gh = 26.0 * open.max(0.15);
+        p.rrect(sd * 19.0 - 17.0 + lx, 7.0 - gh / 2.0, 34.0, gh, 9.0, ca(gr, gg, gb, 0.3 * pulse));
+    }
+    for sd in [-1.0f32, 1.0] {
+        let ex = sd * 19.0 + lx; // eye centre
+        let mut h = 18.0 * open;
+        if look == PrimeLook::Sus && sd < 0.0 {
+            h *= 0.4; // squint
+        }
+        let h = h.max(1.6);
+        let top = 7.0 - h / 2.0;
+        if look == PrimeLook::Angry {
+            // top edge slants down toward the nose
+            let inner = top + 3.5;
+            let (outer, inn) = (ex + sd * 12.0, ex - sd * 12.0);
+            p.poly(&[(outer, top), (inn, inner), (inn, top + h), (outer, top + h)], white);
+        } else {
+            p.rrect(ex - 12.0, top, 24.0, h, (h / 2.0).min(6.0), white);
+        }
+        // Iris: looks aside for sus / hearing, sparkles when pumped
+        if open > 0.4 && matches!(look, PrimeLook::Sus | PrimeLook::Hearing | PrimeLook::Pumped) {
+            let ix = ex + if look == PrimeLook::Pumped { 0.0 } else { 4.0 };
+            p.oval(ix, 7.0, 7.0, (h / 2.0 - 1.5).max(1.0), c(70, 170, 235));
+            if look == PrimeLook::Pumped {
+                star4(&mut p, ix, 7.0, 6.5, c(255, 236, 150));
+            } else {
+                p.oval(ix + 2.0, 5.0, 1.8, 1.8, white);
+            }
+        }
+        // Brows
+        let (bo, bi) = match look {
+            PrimeLook::Angry => (-12.0, -2.0),
+            PrimeLook::Sus if sd > 0.0 => (-12.0, -10.0),
+            PrimeLook::Sus => (-1.0, 0.0),
+            PrimeLook::Pumped => (-9.0, -5.0),
+            _ => (-7.0, -5.0),
+        };
+        let bc = if look == PrimeLook::Angry { c(255, 90, 80) } else { white };
+        if look == PrimeLook::Sus && sd > 0.0 {
+            polyline(&mut p, &arc_pts(ex, -3.0, 12.0, 7.0, 3.6, 5.9, 6), 2.4, bc); // raised, curved
+        } else {
+            p.line(ex + sd * 12.0, bo, ex - sd * 10.0, bi, 2.4, bc); // outer end, inner end
+        }
+    }
+    // Mouth
+    let mc = white;
+    if a.talk > 0.05 {
+        let mh = 1.6 + 5.0 * a.mouth * a.talk;
+        p.rrect(-5.0, 21.0 - mh / 2.0, 10.0, mh, mh.min(3.0), mc);
+    } else {
+        match look {
+            PrimeLook::Angry => polyline(&mut p, &[(-6.0, 24.0), (0.0, 20.5), (6.0, 24.0)], 2.0, mc),
+            PrimeLook::Sus => polyline(&mut p, &[(-6.0, 23.0), (-1.0, 21.0), (2.0, 22.0), (6.0, 20.0)], 2.0, mc),
+            PrimeLook::Pumped | PrimeLook::Hearing => polyline(&mut p, &[(-6.0, 21.0), (0.0, 23.0), (6.0, 20.5)], 2.0, mc),
+            PrimeLook::Calm => p.line(-5.0, 21.5, 5.0, 21.5, 2.0, mc),
+        }
+    }
+
+    // Extras on the fx layer (outside the helmet)
     let mut f = Pen { s: fx, cx, cy, k, mode: SS };
-    for side in [-1.0, 1.0] {
-        f.oval(side * 20.0 + lx, -8.5, 16.0, 7.0, ca(80, 222, 255, 0.28 * glow));
+    match look {
+        PrimeLook::Angry => {
+            // steam puffs + spark
+            let puff = 0.6 + 0.4 * (a.now / 300.0).sin();
+            for (x, y) in [(-50.0, -66.0), (54.0, -46.0)] {
+                for (dx, dy, r) in [(0.0, 0.0, 5.0), (5.0, -3.0, 4.0), (-4.0, -4.0, 3.5)] {
+                    f.oval(x + dx, y + dy - puff * 2.0, r, r, ca(190, 196, 206, 0.8 * puff));
+                }
+            }
+            polyline(&mut f, &[(-68.0, -30.0), (-62.0, -34.0), (-64.0, -28.0), (-58.0, -32.0)], 1.6, ca(200, 205, 215, 0.9));
+        }
+        PrimeLook::Sus => {
+            // question mark + sweat drop
+            polyline(&mut f, &arc_pts(66.0, -50.0, 5.0, 5.0, 3.4, 7.0, 8), 2.4, ca(205, 210, 220, 0.95));
+            f.line(66.0 + 5.0 * 7.0f32.cos(), -50.0 + 5.0 * 7.0f32.sin(), 66.0, -40.0, 2.4, ca(205, 210, 220, 0.95));
+            f.oval(66.0, -35.0, 1.6, 1.6, ca(205, 210, 220, 0.95));
+            f.oval(46.0, -30.0, 2.2, 3.2, ca(90, 200, 255, 0.8));
+        }
+        PrimeLook::Pumped => {
+            let tw = 0.5 + 0.5 * (a.now / 260.0).sin();
+            star4(&mut f, 14.0, -62.0, 6.0 + 2.0 * tw, ca(255, 220, 110, 0.9));
+            star4(&mut f, -60.0, -50.0, 3.0 * tw, ca(255, 230, 150, 0.7));
+        }
+        PrimeLook::Hearing => {
+            // sound waves both sides
+            for i in 0..3 {
+                let ph = ((a.now / 700.0 + i as f32 / 3.0) % 1.0) as f32;
+                let r = 10.0 + 12.0 * i as f32 + 4.0 * ph;
+                let al = 0.85 * (1.0 - ph * 0.6);
+                polyline(&mut f, &arc_pts(-56.0, 12.0, r * 0.6, r, 2.2, 4.08, 6), 2.0, ca(110, 200, 255, al));
+                polyline(&mut f, &arc_pts(56.0, 12.0, r * 0.6, r, -0.94, 0.94, 6), 2.0, ca(110, 200, 255, al));
+            }
+        }
+        PrimeLook::Calm => {}
     }
     if a.talk > 0.1 {
         let t = (a.now / 700.0) % 1.0;
-        let y = -15.0 + t * 13.0;
-        f.line(-33.0, y, 33.0, y, 1.4, ca(170, 240, 255, 0.7 * a.talk));
+        let y = -4.0 + t * 32.0;
+        f.line(-34.0, y, 34.0, y, 1.2, ca(gr, gg, gb, 0.35 * a.talk));
     }
 }
 
@@ -704,7 +856,7 @@ pub fn vanilla_pet(ch: Character, layer: &mut Pixmap, g: &EyeGeo, a: &Anim, col:
     cola.apply_opacity(0.85);
     // Ears are designed for eyes whose outer edge is at x = 105. When the features are drawn
     // smaller than the eyes (robot), push the ears out so they sit beside the eyes, not on them.
-    let out = ((g.rx + g.rw / 2.0 - cx) / g.k).max(((cx - (g.lx - g.lw / 2.0)) / g.k));
+    let out = ((g.rx + g.rw / 2.0 - cx) / g.k).max((cx - (g.lx - g.lw / 2.0)) / g.k);
     let ear_dx = (out - 105.0).max(0.0);
     match ch {
         Character::Cat => {
@@ -974,6 +1126,33 @@ pub fn themed_front(ch: Character, layer: &mut Pixmap, fx: &mut Pixmap, g: &EyeG
 mod tests {
     use super::*;
 
+    /// Prime's looks side by side: cargo test prime_looks -- --ignored -> .scratch/prime_looks.png
+    #[test]
+    #[ignore = "writes .scratch/prime_looks.png"]
+    fn prime_looks() {
+        let out = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../.scratch");
+        let mut sheet = Pixmap::new(1080, 260).unwrap();
+        sheet.fill(Color::from_rgba8(0, 0, 0, 255));
+        let base = Anim { now: 1234.0, open: 1.0, look_x: 0.0, look_y: 0.0, mouth: 0.0, talk: 0.0, joy: 0.0, sad: 0.0, sparkles: 0.0, angry: 0.0, sus: 0.0, hearing: 0.0 };
+        let looks = [
+            Anim { ..base },
+            Anim { angry: 1.0, ..base },
+            Anim { sus: 1.0, ..base },
+            Anim { joy: 1.0, sparkles: 1.0, ..base },
+            Anim { hearing: 1.0, ..base },
+            Anim { talk: 1.0, mouth: 0.8, ..base },
+        ];
+        for (i, a) in looks.iter().enumerate() {
+            let mut fx = Pixmap::new(1080, 260).unwrap();
+            let cx = 90.0 + i as f32 * 180.0;
+            let mut layer = Pixmap::new(1080, 260).unwrap();
+            draw(Character::Prime, &mut layer, &mut fx, cx, 140.0, 1.3, a);
+            sheet.draw_pixmap(0, 0, layer.as_ref(), &tiny_skia::PixmapPaint::default(), tiny_skia::Transform::identity(), None);
+            sheet.draw_pixmap(0, 0, fx.as_ref(), &tiny_skia::PixmapPaint::default(), tiny_skia::Transform::identity(), None);
+        }
+        sheet.save_png(out.join("prime_looks.png")).unwrap();
+    }
+
     /// Renders every character (idle + talking) to .scratch/char_*.png for a visual check.
     #[test]
     #[ignore = "writes .scratch/*.png for eyeballing: cargo test render_previews -- --ignored"]
@@ -994,7 +1173,7 @@ mod tests {
                 let mut layer = Pixmap::new(360, 220).unwrap();
                 layer.fill(Color::from_rgba8(0, 0, 0, 255));
                 let mut fx = Pixmap::new(360, 220).unwrap();
-                let a = Anim { now: 1234.0, open: 1.0, look_x: 0.0, look_y: 0.0, mouth: talk * 0.8, talk, joy, sad: 0.0, sparkles: joy };
+                let a = Anim { now: 1234.0, open: 1.0, look_x: 0.0, look_y: 0.0, mouth: talk * 0.8, talk, joy, sad: 0.0, sparkles: joy, angry: 0.0, sus: 0.0, hearing: 0.0 };
                 draw(ch, &mut layer, &mut fx, 180.0, 116.0, 1.4, &a);
                 layer.draw_pixmap(0, 0, fx.as_ref(), &tiny_skia::PixmapPaint::default(), tiny_skia::Transform::identity(), None);
                 layer.save_png(out.join(format!("char_{name}_{tag}.png"))).unwrap();
@@ -1088,7 +1267,7 @@ mod robot_sim {
                 crate::face::rrect(&mut layer, x - w / 2.0, y - h / 2.0, w, h, 24.0, Color::from_rgba8(255, 149, 90, 255), BlendMode::SourceOver);
             }
             let g = EyeGeo { lx, rx, y, lw: w, lh: h, rw: w, rh: h, k };
-            let a = Anim { now: 1000.0, open: 1.0, look_x: 0.0, look_y: 0.0, mouth: 0.0, talk: 0.0, joy: 0.0, sad: 0.0, sparkles: 0.0 };
+            let a = Anim { now: 1000.0, open: 1.0, look_x: 0.0, look_y: 0.0, mouth: 0.0, talk: 0.0, joy: 0.0, sad: 0.0, sparkles: 0.0, angry: 0.0, sus: 0.0, hearing: 0.0 };
             vanilla_pet(ch, &mut layer, &g, &a, Color::from_rgba8(255, 149, 90, 255));
             let mut bg = Pixmap::new(320, 150).unwrap();
             bg.fill(Color::from_rgba8(0, 0, 0, 255));

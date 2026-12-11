@@ -272,55 +272,142 @@ void allMight(Pen &p, const CharAnim &a) {
   }
 }
 
+// Same design as the notch (companion/src/chars.rs prime): helmet from Arpit's sheet (2026-12-11),
+// looks: calm, angry, sus, pumped (motivational), hearing.
+void polyline(Pen &p, const float *xy, int n, float w, uint16_t col) {
+  for (int i = 0; i + 1 < n; i++) p.line(xy[2 * i], xy[2 * i + 1], xy[2 * i + 2], xy[2 * i + 3], w, col);
+}
+void arcLine(Pen &p, float cx, float cy, float rx, float ry, float a0, float a1, int n, float w, uint16_t col) {
+  float xy[2 * 13];
+  n = min(n, 12);
+  for (int i = 0; i <= n; i++) {
+    const float t = a0 + (a1 - a0) * i / n;
+    xy[2 * i] = cx + rx * cosf(t);
+    xy[2 * i + 1] = cy + ry * sinf(t);
+  }
+  polyline(p, xy, n + 1, w, col);
+}
+void star4(Pen &p, float x, float y, float r, uint16_t col) {
+  const float q = r * 0.28f;
+  p.poly({x, y - r, x + q, y - q, x + r, y, x + q, y + q, x, y + r, x - q, y + q, x - r, y, x - q, y - q}, col);
+}
+
 void prime(Pen &p, const CharAnim &a) {
-  const uint16_t blue = rgb(42, 84, 205), blueDk = rgb(24, 46, 132), silver = rgb(204, 210, 218),
-                 silverDk = rgb(140, 148, 160), visor = rgb(14, 22, 48);
-  const float glow = min(1.0f, 0.75f + 0.25f * sinf(a.now / 450.0f) + a.talk * 0.3f);
-  p.rrect(-48, -74, 8, 48, 3, blue);
-  p.rrect(40, -74, 8, 48, 3, blue);
-  p.rrect(-48, -74, 8, 8, 3, rgb(110, 150, 240));
-  p.rrect(40, -74, 8, 8, 3, rgb(110, 150, 240));
-  p.rrect(-56, -24, 16, 50, 5, blueDk);
-  p.rrect(40, -24, 16, 50, 5, blueDk);
-  p.rrect(-42, -52, 84, 64, 20, blue);
-  p.poly({-9, -10, -7, -50, 0, -58, 7, -50, 9, -10}, silver);
-  p.line(0, -54, 0, -14, 1.6f, silverDk);
-  p.poly({-37, -4, 37, -4, 31, 40, 12, 58, -12, 58, -31, 40}, silver);
-  p.poly({-37, -4, -22, 4, -30, 36}, blueDk);
-  p.poly({37, -4, 22, 4, 30, 36}, blueDk);
-  p.rrect(-35, -16, 70, 15, 4, visor);
-  const float lx = a.lookX * 3;
-  const uint16_t eye = dim(80, 222, 255, min(1.0f, glow + a.joy * 0.25f));
-  const float smile = max(a.happy, a.joy * 0.6f);
-  for (int side = -1; side <= 1; side += 2) {
-    const float open = a.open * (side > 0 ? 1 - a.wink : 1);
-    const float eh = max(1.2f, 6.5f * open * (1 - 0.55f * smile));
-    if (smile > 0.35f && open > 0.3f) {
-      // happy optics: the slit bends into an arc (^ ^)
-      const float x0 = side * 30.0f + lx, x1 = side * 10.0f + lx, xm = (x0 + x1) / 2;
-      p.poly({x0, -6, xm, -13, x1, -6, x1, -6 + eh * 0.7f, xm, -13 + eh * 0.9f, x0, -6 + eh * 0.7f}, eye);
+  const uint16_t blue = rgb(40, 86, 190), blueLt = rgb(70, 128, 220), blueDk = rgb(26, 56, 140), red = rgb(214, 32, 56),
+                 silver = rgb(196, 202, 210), silverDk = rgb(132, 140, 152), visor = rgb(4, 6, 10), white = rgb(250, 252, 255);
+  enum { Calm, Angry, Sus, Pumped, Hearing } look = a.hear > 0.5f ? Hearing : a.angry > 0.5f ? Angry : a.sus > 0.5f ? Sus
+                                                   : (a.joy > 0.3f || a.sparkles > 0.3f) ? Pumped : Calm;
+  const uint8_t gr = look == Angry ? 255 : 60, gg = look == Angry ? 70 : 210, gb = look == Angry ? 60 : 255;
+  const float pulse = 0.8f + 0.2f * sinf(a.now / 450.0f);
+  const float lx = a.lookX * 3 + (look == Hearing ? 3 * sinf(a.now / 900.0f) : 0);
+
+  for (int i = 0; i < 2; i++) {
+    const float sd = i ? 1.0f : -1.0f;
+    p.poly({sd * 44, -10, sd * 56, -80, sd * 62, -76, sd * 54, -8}, blue);
+    p.poly({sd * 52, -28, sd * 57, -60, sd * 59.5f, -58, sd * 55, -26}, red);
+    if (look == Hearing) p.line(sd * 55, -24, sd * 59, -72, 2.4f, dim(120, 235, 255, pulse));
+    p.poly({sd * 34, -36, sd * 40, -62, sd * 44, -34}, blue);
+    p.rrect(sd < 0 ? -60 : 48, -4, 12, 34, 5, red);
+    p.rrect(sd < 0 ? -52 : 40, -14, 12, 46, 4, blueDk);
+  }
+  p.rrect(-44, -52, 88, 60, 26, blue);
+  p.rrect(-36, -44, 8, 34, 3, red);
+  p.rrect(28, -44, 8, 34, 3, red);
+  p.poly({-48, -26, 48, -26, 48, -14, 0, -4, -48, -14}, blue);
+  p.poly({-48, -26, 48, -26, 48, -23, -48, -23}, blueLt);
+  p.poly({-11, -64, 11, -64, 14, -24, 0, -8, -14, -24}, red);
+  p.poly({-6, -58, 6, -58, 8, -26, 0, -16, -8, -26}, silver);
+  for (float y : {-48.0f, -39.0f, -30.0f}) p.line(-6.5f, y, 6.5f, y, 1.4f, silverDk);
+  p.poly({-38, -14, 0, -4, 38, -14, 38, 30, -38, 30}, visor);
+  for (int i = 0; i < 2; i++) {
+    const float sd = i ? 1.0f : -1.0f;
+    p.poly({sd * 48, -14, sd * 38, -14, sd * 38, 30, sd * 48, 34}, blueDk);
+    p.poly({sd * 50, 16, sd * 30, 22, sd * 30, 52, sd * 46, 46}, blueLt);
+    p.rrect(sd < 0 ? -44 : 36, 28, 8, 16, 1.5f, silver);
+    for (float y : {33.0f, 38.0f}) p.line(sd * 44, y, sd * 36, y, 1, silverDk);
+  }
+  p.poly({-38, 26, -24, 32, -18, 44, 18, 44, 24, 32, 38, 26, 30, 38, 18, 52, -18, 52, -30, 38}, silver);
+  p.poly({-11, 46, 11, 46, 14, 58, -14, 58}, silver);
+  p.line(-18, 44, 18, 44, 1.2f, silverDk);
+
+  const float open = constrain(a.open, 0.0f, 1.0f);
+  for (int i = 0; i < 2; i++) {
+    const float sd = i ? 1.0f : -1.0f;
+    const float gh = 26 * max(open, 0.15f);
+    p.rrect(sd * 19 - 17 + lx, 7 - gh / 2, 34, gh, 9, dim(gr, gg, gb, 0.3f * pulse));
+  }
+  for (int i = 0; i < 2; i++) {
+    const float sd = i ? 1.0f : -1.0f;
+    const float ex = sd * 19 + lx;
+    float h = 18 * open * (sd > 0 ? 1 - a.wink : 1);
+    if (look == Sus && sd < 0) h *= 0.4f;
+    h = max(h, 1.6f);
+    const float top = 7 - h / 2;
+    if (look == Angry) {
+      const float outer = ex + sd * 12, inn = ex - sd * 12;
+      p.poly({outer, top, inn, top + 3.5f, inn, top + h, outer, top + h}, white);
     } else {
-      p.poly({side * 30.0f + lx, -12, side * 10.0f + lx, -10, side * 10.0f + lx, -10 + eh, side * 28.0f + lx, -12 + eh}, eye);
+      p.rrect(ex - 12, top, 24, h, min(h / 2, 6.0f), white);
     }
+    if (open > 0.4f && (look == Sus || look == Hearing || look == Pumped)) {
+      const float ix = ex + (look == Pumped ? 0 : 4);
+      p.oval(ix, 7, 7, max(1.0f, h / 2 - 1.5f), rgb(70, 170, 235));
+      if (look == Pumped) star4(p, ix, 7, 6.5f, rgb(255, 236, 150));
+      else p.oval(ix + 2, 5, 1.8f, 1.8f, white);
+    }
+    float bo = -7, bi = -5;
+    if (look == Angry) bo = -12, bi = -2;
+    else if (look == Sus) { if (sd > 0) bo = -12, bi = -10; else bo = -1, bi = 0; }
+    else if (look == Pumped) bo = -9, bi = -5;
+    const uint16_t bc = look == Angry ? rgb(255, 90, 80) : white;
+    if (look == Sus && sd > 0) arcLine(p, ex, -3, 12, 7, 3.6f, 5.9f, 6, 2.4f, bc);
+    else p.line(ex + sd * 12, bo, ex - sd * 10, bi, 2.4f, bc);
   }
-  p.rrect(-21, 8, 42, 36, 7, silverDk);
-  const float xs[3] = {-11, 0, 11};
-  for (float x : xs) {
-    p.line(x, 13, x, 39, 3.2f, rgb(96, 104, 118));
-    if (a.talk > 0.05f) p.line(x, 13, x, 39, 2, dim(90, 225, 255, max(0.25f, a.mouth * a.talk)));
+  if (a.talk > 0.05f) {
+    const float mh = 1.6f + 5 * a.mouth * a.talk;
+    p.rrect(-5, 21 - mh / 2, 10, mh, min(mh, 3.0f), white);
+  } else if (look == Angry) {
+    const float m[] = {-6, 24, 0, 20.5f, 6, 24};
+    polyline(p, m, 3, 2, white);
+  } else if (look == Sus) {
+    const float m[] = {-6, 23, -1, 21, 2, 22, 6, 20};
+    polyline(p, m, 4, 2, white);
+  } else if (look == Pumped || look == Hearing) {
+    const float m[] = {-6, 21, 0, 23, 6, 20.5f};
+    polyline(p, m, 3, 2, white);
+  } else {
+    p.line(-5, 21.5f, 5, 21.5f, 2, white);
   }
-  p.rrect(-14, 46, 28, 6, 2, silverDk);
-  if (a.joy > 0.3f) {  // energy ring: Prime's version of a laugh
-    for (int i = 0; i < 10; i++) {
-      const float ang = i * PI / 5 + a.now / 1400.0f;
-      const float tw = 0.5f + 0.5f * sinf(a.now / 150.0f + i * 1.1f);
-      const float r0 = 66, r1 = 66 + 9 * tw * a.joy;
-      p.line(cosf(ang) * r0, sinf(ang) * r0 * 0.8f, cosf(ang) * r1, sinf(ang) * r1 * 0.8f, 2.2f, dim(90, 225, 255, a.joy));
+
+  if (look == Angry) {
+    const float puff = 0.6f + 0.4f * sinf(a.now / 300.0f);
+    const float spots[2][2] = {{-50, -66}, {54, -46}};
+    const float blobs[3][3] = {{0, 0, 5}, {5, -3, 4}, {-4, -4, 3.5f}};
+    for (auto &sp : spots)
+      for (auto &b : blobs) p.oval(sp[0] + b[0], sp[1] + b[1] - puff * 2, b[2], b[2], dim(190, 196, 206, 0.8f * puff));
+    const float z[] = {-68, -30, -62, -34, -64, -28, -58, -32};
+    polyline(p, z, 4, 1.6f, rgb(200, 205, 215));
+  } else if (look == Sus) {
+    arcLine(p, 66, -50, 5, 5, 3.4f, 7.0f, 8, 2.4f, rgb(205, 210, 220));
+    p.line(66 + 5 * cosf(7.0f), -50 + 5 * sinf(7.0f), 66, -40, 2.4f, rgb(205, 210, 220));
+    p.oval(66, -35, 1.6f, 1.6f, rgb(205, 210, 220));
+    p.oval(46, -30, 2.2f, 3.2f, rgb(70, 160, 205));
+  } else if (look == Pumped) {
+    const float tw = 0.5f + 0.5f * sinf(a.now / 260.0f);
+    star4(p, 14, -62, 6 + 2 * tw, rgb(255, 220, 110));
+    star4(p, -60, -50, 1 + 3 * tw, rgb(230, 200, 130));
+  } else if (look == Hearing) {
+    for (int i = 0; i < 3; i++) {
+      const float ph = fmodf(a.now / 700.0f + i / 3.0f, 1.0f);
+      const float r = 10 + 12 * i + 4 * ph;
+      const uint16_t col = dim(110, 200, 255, 0.85f * (1 - ph * 0.6f));
+      arcLine(p, -56, 12, r * 0.6f, r, 2.2f, 4.08f, 6, 2, col);
+      arcLine(p, 56, 12, r * 0.6f, r, -0.94f, 0.94f, 6, 2, col);
     }
   }
   if (a.talk > 0.1f) {
     const float t = fmodf(a.now / 700.0f, 1.0f);
-    p.line(-33, -15 + t * 13, 33, -15 + t * 13, 1.4f, dim(170, 240, 255, a.talk));
+    p.line(-34, -4 + t * 32, 34, -4 + t * 32, 1.2f, dim(gr, gg, gb, 0.35f * a.talk));
   }
 }
 
@@ -890,6 +977,9 @@ void CharFace::draw(TFT_eSprite &s, Character c, int cx, int cy, float k, Mood m
   // Follow the eyes' animation: nod / laugh bob the head, pop / shy scale it, gaze sways it.
   open *= 1.0f - ex.lid;
   CharAnim a{now, open, ex.lookX * 0.8f, talk_ * flap, talk_, max(joy, max(ex.happy * 0.9f, ex.hearts))};
+  a.angry = mood == Mood::Angry ? 1.0f : 0.0f;
+  a.sus = mood == Mood::Sus ? 1.0f : 0.0f;
+  a.hear = ex.hear;
   a.happy = ex.happy;
   a.wink = ex.wink;
   a.hearts = ex.hearts;

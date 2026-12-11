@@ -1,6 +1,6 @@
 ---
 tags: [decisions]
-updated: 2026-12-06
+updated: 2026-12-11
 ---
 
 # Decision Log
@@ -9,6 +9,15 @@ Back to [[00 Home]] · Newest first. Add a line for every choice someone might l
 
 | Date | Decision | Why |
 |---|---|---|
+| 2026-12-11 | Locked In = motivation only: Claude alerts silent (badge stays), reminders + habit nudges held until unlock | Arpit wanted one mode where only motivation gets through |
+| 2026-12-11 | Claude alerts mutable per terminal (project folder) | One terminal's alerts were annoying |
+| 2026-12-11 | Bell puts the robot on its face at every launch | Pinned screens survive reboots; robot looked blank |
+| 2026-12-11 | Prime redrawn from Arpit's helmet sheet, with angry / sus / pumped / hearing looks | Arpit's new design |
+| 2026-12-07 | Cat/Dog use real recorded meows/barks (Wikimedia, free licenses) instead of synthesized ones | Arpit wanted actual cat and dog voices; synth sounded fake |
+| 2026-12-07 | App cut from 11 pages to 8 (Dialogues → Talk, Reminders + Habits → Routine, Stats → Focus, Settings → Personality) | Arpit: simplify the app |
+| 2026-12-07 | Robot screens picked by hand stay until changed (and across reboots); timers show a chip instead of taking over | Arpit: picked screens kept switching back to the face |
+| 2026-12-07 | Locked In mode shouts but never blocks | Arpit wanted motivation only, without his apps getting minimised |
+| 2026-12-07 | Focus log recorded from `live.focus_until` in one place | Catches every way focus starts (app, voice, AI, pomodoro) without touching each |
 | 2026-12-06 | Vanilla eyes get pet touches (cat pupils + whiskers, dog tongue) instead of staying plain | Arpit wanted the pet to show in vanilla mode too |
 | 2026-12-06 | Notch docks to any edge or floats; bottom/right are mirrors of the top/side layouts | One drawing path per layout, face and text stay upright |
 | 2026-12-06 | Quit uses TerminateProcess (`win::hard_exit`) | `process::exit` hung in DLL teardown and left a frozen notch |
@@ -65,3 +74,5 @@ Back to [[00 Home]] · Newest first. Add a line for every choice someone might l
 | 2026-11-28 | Native WebView2 app window (wry/tao), no Electron | Light, Rust-only |
 | 2026-11-27 | Monochrome Taby-style notch + robot face | Unified look |
 | 2026-11-26 | Robot on laptop hotspot, OTA flashing | Hostel WiFi isolates clients; USB flashing flaky |
+
+

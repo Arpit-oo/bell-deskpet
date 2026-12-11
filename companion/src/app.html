@@ -38,6 +38,7 @@ input,select{font:inherit;color:var(--txt);background:var(--field);border:1px so
 input:focus,select:focus{border-color:var(--acc)}
 .row{display:flex;gap:10px;align-items:center}.row>.grow{flex:1}
 .list{display:flex;flex-direction:column}
+.flog table{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}.flog th{text-align:left;color:var(--dim);font-weight:600;font-size:11px;letter-spacing:.08em;text-transform:uppercase;padding:6px 8px;border-bottom:1px solid var(--line)}.flog td{padding:8px;border-bottom:1px solid var(--line)}.flog tr:hover td{background:var(--field)}.flog .x{cursor:pointer;color:var(--dim)}.flog .x:hover{color:var(--txt)}.flog .live td{color:var(--acc)}
 .item{display:flex;align-items:center;gap:12px;padding:12px 4px;border-top:1px solid var(--line)}.item:first-child{border-top:0}
 .item .t{flex:1;min-width:0}.item .t b{font-weight:600;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .item .t span{color:var(--dim);font-size:12px}
@@ -116,6 +117,12 @@ html.native ::-webkit-scrollbar{width:10px}html.native ::-webkit-scrollbar-thumb
 html.native ::-webkit-scrollbar-track{background:#000}
 .views{display:flex;gap:10px;flex-wrap:wrap}.views button{flex:1;min-width:110px;padding:16px 12px;display:flex;flex-direction:column;gap:6px;align-items:center}
 .views button b{font-size:15px}.views button span{font-size:11px;color:var(--mute)}
+.pgroup{margin-bottom:18px}.pgroup>.sub{margin:0 0 10px 2px;font-size:12px;letter-spacing:.14em;text-transform:uppercase}
+.pcards{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:12px}
+.pcard{text-align:left;padding:16px;border-radius:16px;display:flex;flex-direction:column;gap:6px;background:var(--card)}
+.pcard b{font-size:16px}.pcard span{font-size:12px;color:var(--dim);line-height:1.45}
+.pcard.on{background:var(--txt);color:#000;border-color:var(--txt)}.pcard.on span{color:#333}.pcard.on:hover{color:#000}
+.dlgrow{display:flex;gap:12px;align-items:center;margin:0 0 10px;flex-wrap:wrap}.dlgrow .chip:hover{border-color:var(--acc);color:var(--acc)}
 </style>
 <script>if(new URLSearchParams(location.search).has("native"))document.documentElement.classList.add("native")</script>
 </head><body>
@@ -148,24 +155,21 @@ html.native ::-webkit-scrollbar-track{background:#000}
 <div class="shell">
 <nav>
   <div class="logo"><div class="eyes"><i></i><i></i></div>bell</div>
-  <a data-p="ask">Ask Bell <span class="kbd" style="margin-left:auto">Ctrl K</span></a>
-  <a data-p="dialogues">Dialogues</a>
   <a data-p="today" class="on">Today</a>
+  <a data-p="ask">Talk <span class="kbd" style="margin-left:auto">Ctrl K</span></a>
   <a data-p="tasks">Tasks</a>
-  <a data-p="remind">Reminders</a>
-  <a data-p="habits">Habits</a>
+  <a data-p="routine">Routine</a>
   <a data-p="notes">Notes</a>
   <a data-p="focus">Focus</a>
-  <a data-p="stats">Stats</a>
-  <a data-p="pet">Pet</a>
-  <a data-p="settings">Settings</a>
+  <a data-p="pet">Robot</a>
+  <a data-p="settings">Personality</a>
   <div class="foot"><span class="dot" id="petdot"></span> <span id="petst">pet offline</span></div>
 </nav>
 <main>
 
 <!-- ASK BELL -->
 <section class="page" id="p-ask">
-  <div class="top"><div><h1>Ask Bell</h1><div class="sub">runs on your laptop &middot; tap the mic or press <span class="kbd">Ctrl Space</span> to talk</div></div>
+  <div class="top"><div><h1>Talk</h1><div class="sub">runs on your laptop &middot; tap the mic or press <span class="kbd">Ctrl Space</span> to talk</div></div>
     <div class="aist"><div class="face" id="aiface"><i></i><i></i></div><span id="aistat">checking brain...</span></div></div>
   <div class="chat">
     <div class="sugg" id="sugg">
@@ -176,18 +180,13 @@ html.native ::-webkit-scrollbar-track{background:#000}
       <button onclick="askSend('Remind me to drink water in 30 minutes')">Water in 30m</button>
       <button onclick="askSend('Make a funny face')">Funny face</button>
     </div>
+    <div class="dlgrow"><span class="hint" id="dlgsub" style="margin:0">Signature lines</span><div class="chips" id="dlglist"></div></div>
     <div class="msgs" id="msgs"></div>
     <div class="composer"><button class="mic" id="micbtn" title="Talk (or hold Alt+Space anywhere)" onclick="micToggle()"><svg viewBox="0 0 24 24"><path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V22h2v-3.08A7 7 0 0 0 19 12h-2z"/></svg></button><textarea id="askin" rows="1" placeholder="Talk to Bell... (Enter to send, Shift+Enter for new line)"></textarea><button class="pri" onclick="askSend()">Send</button></div>
     <div class="level" id="level"><i></i></div>
   </div>
 </section>
 
-<!-- DIALOGUES -->
-<section class="page" id="p-dialogues">
-  <div class="top"><div><h1>Dialogues</h1><div class="sub" id="dlgsub">the character's signature lines &middot; or say "dialogue 3" / right-click the notch</div></div>
-    <button class="pri" onclick="dlgSay(0)">Next dialogue</button></div>
-  <div class="views" id="dlglist"></div>
-</section>
 
 <!-- TODAY -->
 <section class="page on" id="p-today">
@@ -224,27 +223,21 @@ html.native ::-webkit-scrollbar-track{background:#000}
   </div>
 </section>
 
-<!-- REMINDERS -->
-<section class="page" id="p-remind">
-  <div class="top"><div><h1>Reminders</h1><div class="sub">the pet rings, the laptop chimes</div></div></div>
+<!-- ROUTINE -->
+<section class="page" id="p-routine">
+  <div class="top"><div><h1>Routine</h1><div class="sub">reminders ring on the robot and laptop &middot; habits keep a streak</div></div></div>
   <div class="grid">
-    <div class="card c12"><div class="row" style="flex-wrap:wrap">
-      <input class="grow" id="rtext" placeholder="Drink water" style="min-width:200px">
+    <div class="card c7"><h2>Reminders</h2><div class="row" style="flex-wrap:wrap">
+      <input class="grow" id="rtext" placeholder="Drink water" style="min-width:180px">
       <select id="rkind" style="width:140px" onchange="rk()"><option value="daily">every day at</option><option value="once">today at</option><option value="every">every N min</option></select>
-      <input id="rtime" type="time" style="width:130px"><input id="revery" type="number" min="5" value="60" style="width:100px;display:none">
-      <button class="pri" onclick="addRem()">Add</button></div></div>
-    <div class="card c12"><div class="list" id="reml"></div></div>
+      <input id="rtime" type="time" style="width:120px"><input id="revery" type="number" min="5" value="60" style="width:90px;display:none">
+      <button class="pri" onclick="addRem()">Add</button></div>
+      <div class="list" id="reml" style="margin-top:12px"></div></div>
+    <div class="card c5"><h2>Habits</h2><div class="row"><input class="grow" id="hname" placeholder="Gym, read 20 pages..."><input id="htime" type="time" style="width:120px" title="nudge time (optional)"><button class="pri" onclick="addHabit()">Add</button></div>
+      <div class="list" id="habl" style="margin-top:12px"></div></div>
   </div>
 </section>
 
-<!-- HABITS -->
-<section class="page" id="p-habits">
-  <div class="top"><div><h1>Habits</h1><div class="sub">tick daily, keep the streak</div></div></div>
-  <div class="grid">
-    <div class="card c12"><div class="row"><input class="grow" id="hname" placeholder="Gym, read 20 pages, LeetCode 1/day..."><input id="htime" type="time" style="width:130px" title="nudge time (optional)"><button class="pri" onclick="addHabit()">Add</button></div></div>
-    <div class="card c12"><div class="list" id="habl"></div></div>
-  </div>
-</section>
 
 <!-- NOTES -->
 <section class="page" id="p-notes">
@@ -256,53 +249,50 @@ html.native ::-webkit-scrollbar-track{background:#000}
 
 <!-- FOCUS -->
 <section class="page" id="p-focus">
-  <div class="top"><div><h1>Focus</h1><div class="sub">distractions get minimised while it's on</div></div></div>
+  <div class="top"><div><h1>Focus</h1><div class="sub">focus sessions, locked-in mode, and where your time went</div></div></div>
   <div class="grid">
     <div class="card c6"><h2>Focus mode</h2><div class="big" id="focusleft">off</div>
       <div class="row" style="margin-top:16px"><button onclick="focus(25)">25 min</button><button onclick="focus(50)">50 min</button><button onclick="focus(90)">90 min</button><button class="ghost" onclick="focus(0)">Stop</button></div>
-      <div class="hint">Pomodoro on the pet turns this on automatically.</div></div>
+      <div class="hint">Distractions get minimised while it's on. A robot pomodoro turns it on too.</div></div>
+    <div class="card c12"><h2>Locked In</h2><div class="row"><div class="big grow" id="lockedtime">off</div><button id="lockbtn" onclick="lockToggle()">Lock in</button></div>
+      <div class="hint"><b>Motivation only.</b> No Claude alerts (sound or voice), no reminders or habit nudges (they wait until you unlock), no sleep, music or break chatter: just a pep talk every 30 minutes. Nothing gets blocked or minimised, but open Instagram (or anything on the block list) and Bell shouts at you, louder each time. Also in the notch's right-click menu.</div></div>
     <div class="card c6"><h2>Blocked while focusing</h2><div class="chips" id="blocks"></div>
       <div class="row" style="margin-top:14px"><input class="grow" id="newblock" placeholder="add keyword (e.g. twitch)"><button onclick="addBlock()">Add</button></div>
       <div class="tog" style="margin-top:8px"><span>Auto-minimise distractions</span><div class="switch" data-pref="auto_minimize"></div></div></div>
+    <div class="card c7"><h2>Today by activity</h2><div class="bars" id="catbars"></div></div>
+    <div class="card c5"><h2>Coding by hour</h2><div class="hours" id="hours"></div><div class="hint" id="hourhint"></div>
+      <div style="margin-top:18px" class="sub">Tasks done today</div><div class="big" id="donecount">0</div></div>
+    <div class="card c12"><h2>Focus log <span class="row"><button class="ghost" onclick="flogExport('csv')">Export CSV</button><button class="ghost" onclick="flogExport('json')">Export JSON</button></span></h2>
+      <div class="pills" id="flogsum"></div>
+      <div class="flog" id="floglist" style="margin-top:14px"></div>
+      <div class="hint">Every focus-mode and pomodoro session is recorded here (sessions under a minute are skipped). Export saves to Downloads.</div></div>
   </div>
 </section>
 
-<!-- STATS -->
-<section class="page" id="p-stats">
-  <div class="top"><div><h1>Today's time</h1><div class="sub">where your hours actually went</div></div></div>
-  <div class="grid">
-    <div class="card c7"><h2>By activity</h2><div class="bars" id="catbars"></div></div>
-    <div class="card c5"><h2>Coding by hour</h2><div class="hours" id="hours"></div><div class="hint" id="hourhint"></div>
-      <div style="margin-top:18px" class="sub">Tasks done today</div><div class="big" id="donecount">0</div></div>
-  </div>
-</section>
 
 <!-- PET -->
 <section class="page" id="p-pet">
-  <div class="top"><div><h1>Pet</h1><div class="sub" id="petinfo">-</div></div>
+  <div class="top"><div><h1>Robot</h1><div class="sub" id="petinfo">-</div></div>
     <a href="#" id="petlink" target="_blank" style="color:var(--acc)">open pet settings &rarr;</a></div>
   <div class="grid">
-    <div class="card c6"><h2>Pomodoro on the pet</h2><div class="row"><button class="pri" onclick="pet('/api/pomodoro',{action:'start'})">Start</button><button onclick="pet('/api/pomodoro',{action:'skip'})">Skip</button><button onclick="pet('/api/pomodoro',{action:'stop'})">Stop</button></div></div>
-    <div class="card c6"><h2>Say something</h2><div class="row"><input class="grow" id="psay" placeholder="LET'S GOOO"><button class="pri" onclick="petSay()">Send</button></div></div>
-    <div class="card c12"><h2>Timer</h2>
+    <div class="card c12"><h2>Timers</h2>
+      <div class="sub" style="margin-bottom:8px">Countdown</div>
       <div class="row" style="flex-wrap:wrap">
         <div class="seg" style="flex:2">
-          <button onclick="timer('start',60)">1m</button><button onclick="timer('start',300)">5m</button>
-          <button onclick="timer('start',600)">10m</button><button onclick="timer('start',900)">15m</button>
+          <button onclick="timer('start',300)">5m</button><button onclick="timer('start',600)">10m</button>
           <button onclick="timer('start',1500)">25m</button><button onclick="timer('start',3600)">1h</button>
         </div>
         <input id="tmin" type="number" min="1" max="360" placeholder="min" style="width:90px">
         <button class="pri" onclick="const m=+$('#tmin').value;m>0?timer('start',m*60):toast('enter minutes')">Start</button>
         <button onclick="timer('pause',0)">Pause</button><button onclick="timer('resume',0)">Resume</button>
-        <button onclick="timer('add',60)">+1m</button>
-        <button class="ghost" onclick="timer('stop',0)">Stop</button>
+        <button onclick="timer('add',60)">+1m</button><button class="ghost" onclick="timer('stop',0)">Stop</button>
       </div>
-      <div class="hint">Shows on the robot as a dot-matrix countdown. Laptop rings when it ends.</div></div>
-    <div class="card c12"><h2>Stopwatch</h2>
-      <div class="row" style="flex-wrap:wrap">
-        <button class="pri" onclick="sw('start')">Start</button><button onclick="sw('pause')">Pause</button>
-        <button onclick="sw('resume')">Resume</button><button class="ghost" onclick="sw('reset')">Reset</button>
-      </div><div class="hint">Counts up on the robot. Pause and pick up where you left off.</div></div>
+      <div class="row" style="margin-top:16px;flex-wrap:wrap;gap:24px">
+        <div><div class="sub" style="margin-bottom:8px">Pomodoro</div><div class="row"><button class="pri" onclick="pet('/api/pomodoro',{action:'start'})">Start</button><button onclick="pet('/api/pomodoro',{action:'skip'})">Skip</button><button class="ghost" onclick="pet('/api/pomodoro',{action:'stop'})">Stop</button></div></div>
+        <div><div class="sub" style="margin-bottom:8px">Stopwatch</div><div class="row"><button class="pri" onclick="sw('start')">Start</button><button onclick="sw('pause')">Pause</button><button onclick="sw('resume')">Resume</button><button class="ghost" onclick="sw('reset')">Reset</button></div></div>
+      </div>
+      <div class="hint">All of these show on the robot. The laptop rings when a countdown ends.</div></div>
+    <div class="card c12"><h2>Say something on the robot</h2><div class="row"><input class="grow" id="psay" placeholder="LET'S GOOO"><button class="pri" onclick="petSay()">Send</button></div></div>
     <div class="card c12"><h2>Robot screen <span class="hint" style="margin:0;letter-spacing:0;text-transform:none">or click the pet on your screen to cycle</span></h2>
       <div class="views">
         <button onclick="view('face')"><b>Face</b><span>the classic</span></button>
@@ -314,11 +304,10 @@ html.native ::-webkit-scrollbar-track{background:#000}
       </div>
       <div class="tog" style="margin-top:12px"><div><b>Full screen</b><div class="hint" style="margin:0">hide the robot's bottom strip</div></div><div class="switch" id="fullsw" onclick="fullscreen()"></div></div></div>
     <div class="card c12"><h2>Face</h2>
-      <div class="seg" id="facestyle"><button data-f="character" onclick="faceStyle('character')">Character<span class="hint" style="display:block;margin:0">All Might / Prime / Modi</span></button><button data-f="themed" onclick="faceStyle('themed')">Themed eyes<span class="hint" style="display:block;margin:0">original + their hair / helmet</span></button><button data-f="classic" onclick="faceStyle('classic')">Vanilla<span class="hint" style="display:block;margin:0">the plain eyes</span></button></div>
+      <div class="seg" id="facestyle"><button data-f="character" onclick="faceStyle('character')">Character<span class="hint" style="display:block;margin:0">portrait for Prime / All Might / Modi</span></button><button data-f="themed" onclick="faceStyle('themed')">Themed eyes<span class="hint" style="display:block;margin:0">original + their hair / helmet</span></button><button data-f="classic" onclick="faceStyle('classic')">Vanilla<span class="hint" style="display:block;margin:0">the plain eyes</span></button></div>
       <div class="hint" style="margin:14px 0 6px">Robot eye colour (vanilla / themed eyes)</div>
       <div class="row" style="gap:8px;flex-wrap:wrap" id="eyecols"></div>
-      <div class="hint" style="margin:14px 0 6px">Play an animation</div>
-      <div class="row" style="gap:8px;flex-wrap:wrap" id="anims"></div></div>
+</div>
     <div class="card c12"><h2>Show on the robot <span class="hint" style="margin:0;letter-spacing:0;text-transform:none">image, GIF or video (first 60 s, 8 fps)</span></h2>
       <div class="row" style="gap:10px;flex-wrap:wrap">
         <input type="file" id="mfile" accept="image/*,video/*,.gif" style="display:none" onchange="mediaUpload(this.files[0])">
@@ -327,23 +316,28 @@ html.native ::-webkit-scrollbar-track{background:#000}
         <span class="hint" id="mstat" style="margin:0"></span>
       </div>
       <div class="list" id="mlist" style="margin-top:12px"></div></div>
-    <div class="card c12"><h2>Mood</h2><div class="row" style="flex-wrap:wrap" id="moods"></div></div>
+    <div class="card c12"><h2>Expressions</h2><div class="sub" style="margin-bottom:8px">Mood</div><div class="row" style="flex-wrap:wrap;gap:8px" id="moods"></div>
+      <div class="sub" style="margin:14px 0 8px">Animation</div><div class="row" style="gap:8px;flex-wrap:wrap" id="anims"></div></div>
   </div>
 </section>
 
-<!-- SETTINGS -->
+<!-- PERSONALITY + SETTINGS -->
 <section class="page" id="p-settings">
-  <div class="top"><div><h1>Settings</h1></div></div>
-  <div class="grid">
+  <div class="top"><div><h1>Personality</h1><div class="sub">who Bell is: lines, chat style, face and voice all follow this</div><div class="sub" id="voicest" style="margin-top:8px"></div></div>
+    <button onclick="api2('/api/hello').then(()=>toast('saying hi'))">&#9654; Hear it</button></div>
+  <div id="persona"></div>
+  <div class="grid" style="margin-top:16px">
     <div class="card c6"><h2>You</h2>
       <div class="sub">Name</div><input id="sname" onchange="pref({name:this.value})" style="margin:6px 0 14px">
       <div class="row"><div class="grow"><div class="sub">Day starts</div><input type="time" id="sstart" onchange="pref({day_start:this.value})"></div>
       <div class="grow"><div class="sub">Day ends</div><input type="time" id="send" onchange="pref({day_end:this.value})"></div></div></div>
-    <div class="card c6"><h2>Personality</h2><div class="seg" id="persona"></div>
-      <div class="tog" style="margin-top:10px"><span>Laptop sounds</span><div class="switch" data-pref="sounds"></div></div>
+    <div class="card c6"><h2>Sound</h2>
       <div class="tog"><span>Speak lines out loud</span><div class="switch" data-pref="voice"></div></div>
-      <div class="tog" title="On: background pop-ups are spoken at most once every 20 minutes (silent bubble otherwise). Off: every pop-up is spoken. Check-ins, reminders and replies always speak."><span>Quiet pop-ups (speak one per 20 min)</span><div class="switch" data-pref="quiet_chatter"></div></div>
-      <button class="sm" onclick="api('POST','/api/test-sound')">test sound</button></div>
+      <div class="tog"><span>Laptop sounds</span><div class="switch" data-pref="sounds"></div></div>
+      <div class="tog" title="On: background pop-ups are spoken at most once every 20 minutes (silent bubble otherwise). Off: every pop-up is spoken. Check-ins, reminders and replies always speak."><span>Quiet pop-ups (one spoken per 20 min)</span><div class="switch" data-pref="quiet_chatter"></div></div></div>
+    <div class="card c12"><h2>Claude Code alerts</h2>
+      <div class="sub" style="margin-bottom:6px">Switch off a terminal (project folder) to ignore it completely: no sound, no voice, no badge.</div>
+      <div class="list" id="claudelist"></div></div>
   </div>
 </section>
 
@@ -352,6 +346,9 @@ html.native ::-webkit-scrollbar-track{background:#000}
 <script>
 const $=s=>document.querySelector(s);let S=null;
 const PERS={prime:"Prime",allmight:"All Might",modi:"Modi",hype:"Hype",bro:"Bro",coach:"Coach",butler:"Butler",chill:"Chill",kawaii:"Kawaii",cat:"Cat",dog:"Dog"};
+const PGROUPS=[["Characters",[["prime","calm robot leader, calls you friend"],["allmight","booming hero, Plus Ultra!"],["modi","Hindi orator, motivation only"]]],
+ ["Pets",[["cat","smug house cat, real meows and purrs"],["dog","happy golden retriever, real barks"]]],
+ ["Moods",[["hype","your loudest fan"],["bro","chill gym bro"],["coach","tough-love coach"],["butler","polite British butler"],["chill","calm, low pressure"],["kawaii","cute and bubbly"]]]];
 const CATC={code:"#7fe6ff",video:"#ff5a46",social:"#ff69b4",chat:"#a99cff",music:"#6ef0a0",game:"#ffa520",browse:"#5aaeff",other:"#7f8d99"};
 const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const dur=m=>m<60?m+"m":Math.floor(m/60)+"h "+String(m%60).padStart(2,"0")+"m";
@@ -375,12 +372,14 @@ function tomorrow(id){const d=new Date(Date.now()+864e5);api("POST","/api/tasks/
 function rk(){const k=$("#rkind").value;$("#rtime").style.display=k==="every"?"none":"";$("#revery").style.display=k==="every"?"":"none"}
 function addRem(){const t=$("#rtext").value.trim();if(!t)return;const k=$("#rkind").value;api("POST","/api/reminders",{text:t,kind:k,time:$("#rtime").value||null,every_min:+$("#revery").value}).then(j=>{if(j){$("#rtext").value="";toast("reminder set")}})}
 function addHabit(){const n=$("#hname").value.trim();if(!n)return;api("POST","/api/habits",{name:n,time:$("#htime").value||null}).then(()=>{$("#hname").value=""})}
+function lockToggle(){api("POST","/api/locked",{on:!(S&&S.live.locked)}).then(()=>toast(S&&S.live.locked?"Locked in. Let's go.":"Unlocked"))}
 function focus(m){api("POST","/api/focus",{minutes:m}).then(()=>toast(m?`focus ${m} min`:"focus off"))}
+function claudeMute(n){const mu=S.prefs.claude_muted||[];pref({claude_muted:mu.includes(n)?mu.filter(x=>x!==n):[...mu,n]})}
 function pref(p){api("POST","/api/prefs",p).then(()=>toast("saved"))}
 function addBlock(){const v=$("#newblock").value.trim().toLowerCase();if(!v)return;pref({focus_block:[...S.prefs.focus_block,v]});$("#newblock").value=""}
-document.querySelectorAll("nav a[data-p]").forEach(a=>a.onclick=()=>{if(a.dataset.p==="dialogues")dlgLoad();document.querySelectorAll("nav a").forEach(x=>x.classList.toggle("on",x===a));document.querySelectorAll(".page").forEach(p=>p.classList.toggle("on",p.id==="p-"+a.dataset.p))});
+document.querySelectorAll("nav a[data-p]").forEach(a=>a.onclick=()=>{if(a.dataset.p==="ask")dlgLoad();if(a.dataset.p==="focus")flogLoad();document.querySelectorAll("nav a").forEach(x=>x.classList.toggle("on",x===a));document.querySelectorAll(".page").forEach(p=>p.classList.toggle("on",p.id==="p-"+a.dataset.p))});
 document.querySelectorAll(".switch[data-pref]").forEach(s=>s.onclick=()=>pref({[s.dataset.pref]:!S.prefs[s.dataset.pref]}));
-Object.entries(PERS).forEach(([k,v])=>{const b=document.createElement("button");b.textContent=v;b.dataset.k=k;b.onclick=()=>pref({personality:k});$("#persona").appendChild(b)});
+$("#persona").innerHTML=PGROUPS.map(([g,xs])=>`<div class="pgroup"><div class="sub">${g}</div><div class="pcards">${xs.map(([k,d])=>`<button class="pcard" data-k="${k}" onclick="pref({personality:'${k}'})"><b>${PERS[k]}</b><span>${d}</span></button>`).join("")}</div></div>`).join("");
 ["happy","excited","love","sus","sleepy","surprised","focus","angry","sad"].forEach(m=>{const b=document.createElement("button");b.textContent=m;b.onclick=()=>pet("/api/mood",{mood:m,ms:6000});$("#moods").appendChild(b)});
 function taskRow(t,opts={}){const meta=[dur(t.est_min)];if(t.due)meta.push(t.due===S.today?"today":"due "+t.due);
 return `<div class="item"><div class="check ${t.done?"on":""}" onclick="done(${t.id},${!t.done})"></div><div class="t"><b>${esc(t.title)}</b><span>${meta.join(" &middot; ")}</span></div>
@@ -411,6 +410,7 @@ $("#reml2").innerHTML=S.reminders.filter(r=>r.enabled).slice(0,5).map(remRow).jo
 $("#habl").innerHTML=S.habits.map(habRow).join("")||'<div class="empty">No habits yet.</div>';
 $("#habl2").innerHTML=S.habits.map(habRow).join("")||'<div class="empty">No habits yet.</div>';
 $("#focusleft").textContent=L.focus_left_s>0?`${String(Math.floor(L.focus_left_s/60)).padStart(2,"0")}:${String(L.focus_left_s%60).padStart(2,"0")}`:"off";
+{const t=L.locked_s||0,h=Math.floor(t/3600),m=Math.floor(t/60)%60,sec=t%60;$("#lockedtime").textContent=L.locked?(h?`${h}:${String(m).padStart(2,"0")}:${String(sec).padStart(2,"0")}`:`${String(m).padStart(2,"0")}:${String(sec).padStart(2,"0")}`):"off";$("#lockbtn").textContent=L.locked?"Unlock":"Lock in";$("#lockbtn").className=L.locked?"ghost":""}
 $("#blocks").innerHTML=P.focus_block.map(b=>`<span class="chip" title="remove" onclick="pref({focus_block:S.prefs.focus_block.filter(x=>x!=='${esc(b)}')})">${esc(b)} &#10005;</span>`).join("");
 const pc=S.stats.per_cat||{},tot=Math.max(1,...Object.values(pc));
 $("#catbars").innerHTML=Object.entries(pc).sort((a,b)=>b[1]-a[1]).map(([c,s])=>`<div class="bar"><span>${c}</span><div class="tr"><i style="width:${s/tot*100}%;background:${CATC[c]||"#7f8d99"}"></i></div><span class="sub">${dur(Math.round(s/60))}</span></div>`).join("")||'<div class="empty">Tracking starts now.</div>';
@@ -418,7 +418,9 @@ const hb=S.stats.code_by_hour||[],hm=Math.max(1,...hb);$("#hours").innerHTML=hb.
 $("#hourhint").textContent="00:00 → 23:00 · gold = your best hours";$("#donecount").textContent=S.stats.tasks_done||0;
 $("#petinfo").textContent=L.pet_online?"connected":"offline - is the hotspot on?";
 document.querySelectorAll(".switch[data-pref]").forEach(s=>s.classList.toggle("on",!!P[s.dataset.pref]));
-document.querySelectorAll("#persona button").forEach(b=>b.classList.toggle("on",b.dataset.k===P.personality));
+{const seen=[...new Set([...(L.claude_seen||[]),...(P.claude_muted||[])])];const mu=P.claude_muted||[];
+ const ce=$("#claudelist");if(ce&&!ce.contains(document.activeElement))ce.innerHTML=seen.length?seen.map(n=>`<div class="item"><div class="t"><b>${esc(n)}</b><span>${mu.includes(n)?"muted":"alerts on"}</span></div><div class="switch ${mu.includes(n)?"":"on"}" onclick='claudeMute(${JSON.stringify(n).replace(/'/g,"&#39;")})'></div></div>`).join(""):'<div class="empty">No Claude Code terminals seen yet. They show up here the first time one pings Bell.</div>'}
+document.querySelectorAll("#persona .pcard").forEach(b=>b.classList.toggle("on",b.dataset.k===P.personality));
 if(document.activeElement!==$("#sname"))$("#sname").value=P.name;$("#sstart").value=P.day_start;$("#send").value=P.day_end}
 fetch("/pet/api/settings").then(r=>r.json()).catch(()=>null);
 $("#petlink").href="#";$("#petlink").onclick=async e=>{e.preventDefault();try{const j=await (await fetch("/api/pet-url")).json();window.open(j.url+"/","_blank")}catch(_){toast("pet offline")}};
@@ -430,7 +432,7 @@ const EYECOLS=[["ice","#7fe6ff"],["mint","#7fffbe"],["sunset","#ff9559"],["sakur
 const ANIMS=["rainbow","starry","glitch","cry","laugh","wink","nod","shake","dizzy","shy","pop","eyeroll","yawn","lookaround","curious","wiggle","peek"];
 function faceUi(){const P=S&&S.prefs;if(!P)return;
  // New persona = fresh chat, so the old character's lines don't leak into the new one.
- if(window._lastP!==P.personality){if(window._lastP!==undefined){CHAT.length=0}window._lastP=P.personality}document.querySelectorAll("#facestyle button").forEach(b=>b.classList.toggle("on",b.dataset.f===(P.face_style||"character")))}
+ if(window._lastP!==P.personality){if(window._lastP!==undefined){CHAT.length=0}window._lastP=P.personality;dlgLoad()}document.querySelectorAll("#facestyle button").forEach(b=>b.classList.toggle("on",b.dataset.f===(P.face_style||"character")))}
 async function faceStyle(f){await api("POST","/api/prefs",{face_style:f});faceUi();toast({classic:"vanilla eyes",themed:"themed eyes",character:"character face"}[f])}
 async function eyeCol(t){try{const r=await fetch("/pet/api/settings",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({theme:t})});const j=await r.json();toast(j.ok===false?"pet offline":"eyes: "+t)}catch(e){toast("pet offline")}}
 async function petAnim(n){try{const r=await fetch("/pet/api/anim",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({name:n})});const j=await r.json();toast(j.ok===false?(j.err||"pet offline"):n)}catch(e){toast("pet offline")}}
@@ -456,13 +458,29 @@ async function mediaRot(id){toast("rotating...");const j=await api2("/api/media/
 async function mediaStop(){MEDIA=await api2("/api/media/stop");mediaRender();toast("back to the face")}
 async function mediaDel(id){const r=await fetch("/api/media/"+encodeURIComponent(id),{method:"DELETE"});MEDIA=await r.json();mediaRender()}
 setTimeout(mediaLoad,300);
-const DLG_NAME={modi:"Modi",prime:"Prime",allmight:"All Might"};
-async function dlgLoad(){try{const j=await (await fetch("/api/ai/dialogues")).json();$("#dlgsub").textContent=(DLG_NAME[j.persona]||"Bell")+"'s signature lines · or say \"dialogue 3\" / right-click the notch";$("#dlglist").innerHTML=j.titles.map((t,i)=>`<button onclick="dlgSay(${i+1})"><b>${i+1}. ${esc(t)}</b><span>tap to say it</span></button>`).join("")}catch(e){}}
+async function dlgLoad(){try{const j=await (await fetch("/api/ai/dialogues")).json();$("#dlgsub").textContent=(PERS[j.persona]||"Bell")+" says:";$("#dlglist").innerHTML=j.titles.map((t,i)=>`<span class="chip" title="or say &quot;dialogue ${i+1}&quot;" onclick="dlgSay(${i+1})">${esc(t)}</span>`).join("")}catch(e){}}
 async function dlgSay(n){try{const j=await api2("/api/ai/dialogue",{n});toast(j.ok?j.line:(j.err||"couldn't say it"))}catch(e){toast("Bell is offline")}}
+// ---- focus log
+function fmin(m){m=Math.round(m);return m>=60?`${Math.floor(m/60)}h ${String(m%60).padStart(2,"0")}m`:`${m}m`}
+async function flogLoad(){try{const j=await (await fetch("/api/focus/log")).json();const L=j.sessions||[];
+ const now=Date.now()/1000,day0=new Date();day0.setHours(0,0,0,0);const t0=day0/1000,w0=t0-6*86400;
+ const mins=s=>(s.end-s.start)/60,sum=f=>L.filter(f).reduce((a,s)=>a+mins(s),0);
+ const opens=j.open||[],fin=L.filter(s=>!opens.includes(s.id)),done=fin.filter(s=>s.completed).length;
+ $("#flogsum").innerHTML=[`Today ${fmin(sum(s=>s.start>=t0))}`,`Last 7 days ${fmin(sum(s=>s.start>=w0))}`,`All time ${fmin(sum(()=>true))}`,`${fin.length} sessions`,fin.length?`${Math.round(100*done/fin.length)}% finished`:""].filter(Boolean).map(t=>`<span class="pill">${t}</span>`).join("");
+ if(!L.length){$("#floglist").innerHTML='<div class="hint">No sessions yet. Start focus mode or a pomodoro.</div>';return}
+ const d=u=>new Date(u*1000),hm=u=>d(u).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"}),dt=u=>d(u).toLocaleDateString([], {weekday:"short",day:"numeric",month:"short"});
+ $("#floglist").innerHTML=`<table><tr><th>Date</th><th>Time</th><th>Length</th><th>Planned</th><th>Type</th><th>Result</th><th>Distractions</th><th>Task</th><th></th></tr>${L.slice(0,200).map(s=>{const live=opens.includes(s.id);
+  return `<tr class="${live?"live":""}"><td>${dt(s.start)}</td><td>${hm(s.start)}–${live?"now":hm(s.end)}</td><td>${fmin(mins(s))}</td><td>${s.planned_min?s.planned_min+"m":"—"}</td><td>${s.kind==="locked"?"locked in":s.kind}</td><td>${live?"running":s.kind==="locked"?(s.completed?"✓ unlocked":"Bell closed"):s.completed?"✓ finished":"stopped"}</td><td>${s.distractions||""}</td><td>${esc(s.task||"")}</td><td>${live?"":`<span class="x" title="delete" onclick="flogDel(${s.id})">✕</span>`}</td></tr>`}).join("")}</table>`}catch(e){}}
+async function flogDel(id){await fetch("/api/focus/log/"+id,{method:"DELETE"});flogLoad()}
+async function flogExport(f){const j=await (await fetch("/api/focus/export?fmt="+f)).json();toast(j.ok?`Saved ${j.count} sessions to ${j.path}`:(j.err||"export failed"))}
+setInterval(()=>{if($("#p-focus").classList.contains("on"))flogLoad()},10000);
 async function api2(u,b){const r=await fetch(u,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(b||{})});return r.json()}
 function aiFace(t){$("#aiface").classList.toggle("think",t)}
-async function aiStatus(){try{const j=await (await fetch("/api/ai/status")).json();aiReady=j.ready;$("#aistat").textContent=j.ready?("brain: "+j.model+" (local)"):("brain offline: "+j.why)}catch(e){$("#aistat").textContent="brain offline"}}
-aiStatus();setInterval(aiStatus,30000);
+async function aiStatus(){try{const j=await (await fetch("/api/ai/status")).json();voiceSt(j.voice);aiReady=j.ready;$("#aistat").textContent=j.ready?("brain: "+j.model+" (local)"):("brain offline: "+j.why)}catch(e){$("#aistat").textContent="brain offline"}}
+// Trained voices (Prime, All Might, Modi) take ~1-2 min to load on the GPU; say so instead of looking broken.
+function voiceSt(v){const e=$("#voicest");if(!e||!v)return;const rv=(v.rvc_voices||[]).find(x=>x.id===v.voice);
+ e.innerHTML=v.muted?"Voice: muted":rv?(v.engine==="rvc"?`Voice: <b style="color:var(--txt)">${esc(rv.label)}</b> &middot; ready`:`Voice: <b style="color:var(--warn)">${esc(rv.label)} loading</b> &middot; about a minute, backup voice until then`):`Voice: ${esc(v.voice||"default")}`}
+aiStatus();setInterval(aiStatus,4000);
 function bubble(role,text,did){const d=document.createElement("div");d.className="msg "+(role==="user"?"u":"b");d.textContent=text;
  if(did&&did.length){const w=document.createElement("div");w.className="did";did.forEach(x=>{const s=document.createElement("span");s.textContent=x;w.appendChild(s)});d.appendChild(w)}
  $("#msgs").appendChild(d);$("#msgs").scrollTop=1e9;return d}

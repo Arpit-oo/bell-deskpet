@@ -28,6 +28,8 @@ struct CharAnim {
   float wink;      // right eye closed
   float hearts, sparkles, stars, tears;
   float sad;  // 0..1 (pets: ears droop)
+  float angry, sus;  // moods Prime draws
+  float hear;        // listening to you (companion's "curious" on the wake word)
 };
 
 void drawCharacter(TFT_eSprite &s, Character c, int cx, int cy, float k, const CharAnim &a);

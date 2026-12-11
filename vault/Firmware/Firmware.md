@@ -1,6 +1,6 @@
 ---
 tags: [firmware, esp32]
-updated: 2026-12-06
+updated: 2026-12-07
 ---
 
 # Firmware
@@ -94,3 +94,10 @@ Themed Modi ported from `chars.rs`: `Pen::blob` (Catmull-Rom fill, 4 samples/seg
 
 `persona: "cat" | "dog"` → `Character::Cat/Dog` (`character.cpp` `catBack/catFront/dogBack/dogFront`, same designs as `chars.rs`). No portrait (`hasPortrait()`): the character style draws them as themed eyes. `Pen.over` paints only on already-drawn pixels (slit pupils / glints on the eyes, like SourceAtop); `Pen::lineOn` anti-aliases whiskers against fur instead of black. `CharAnim.sad` droops the ears. Flash 86.4%, RAM 21.5%. Flashed OTA to 192.168.137.171.
 Vanilla eyes (face `classic`) + cat / dog: `drawPetVanilla` (same as `chars::vanilla_pet`), eyes and features both at `k = 0.78`, eyes at y 80 (like themed) so whiskers sit below the eyes and the tongue fits the 150 px canvas; ears are pushed out to the eyes' real outer edge (`earDx`). Was `k * 0.74` features on full-size eyes: dog ears sat on the eyes. Check the layout without the robot: `cargo test robot_pet_preview -- --ignored` → `.scratch/robot_vanilla_*.png`, eye colour = `g_settings.eyeColor`, eyes' own mouth off.
+
+## Screens stay + focus chip (2026-12-07)
+
+- A screen picked by hand (app, notch click, `/api/view`) stays until another is picked; `"auto"` hands control back. Was pinned for 2 min only (`kPinMs`), then fell back to the face. Saved in NVS (`prefs` key `view`), restored at boot.
+- Timer / stopwatch no longer force the Focus screen, and a running pomodoro / timer doesn't take over a picked screen. Instead `drawFocusChip` draws a pill top-left on every screen but Focus/Life: `FOCUS 12:34` (pomodoro focus or the app's focus mode), `BREAK`, `TIMER`. On `auto` the Focus screen still comes up by itself.
+- Locked In: `/api/state` `locked` (seconds so far) → `LOCKED h:mm:ss` chip, counting up (lowest priority after pomodoro / timer / focus).
+- `/api/state` takes `focus_left` (seconds of the app's focus mode left, sent by the companion).

@@ -111,6 +111,21 @@ fn publish_base(b: &str) {
     if let Ok(mut g) = CURRENT_BASE.lock() {
         *g = b.to_string();
     }
+    // Remember it: next launch tries this IP first instead of a stale default (saves ~40 s).
+    if let Some(host) = b.strip_prefix("http://") {
+        let _ = std::fs::write(saved_host_path(), host);
+    }
+}
+
+fn saved_host_path() -> std::path::PathBuf {
+    crate::store::path().with_file_name("pet_ip.txt")
+}
+
+/// The robot's last known IP from a previous run, if any.
+pub fn saved_host() -> Option<String> {
+    let s = std::fs::read_to_string(saved_host_path()).ok()?;
+    let s = s.trim();
+    (!s.is_empty()).then(|| s.to_string())
 }
 
 pub struct Device {
@@ -118,6 +133,8 @@ pub struct Device {
     agent: ureq::Agent,
     online: Option<bool>,
     last_scan: Option<Instant>,
+    /// Robot already put on its face this launch.
+    greeted: bool,
 }
 
 impl Device {
@@ -130,7 +147,7 @@ impl Device {
             .timeout_connect(timeout.min(Duration::from_millis(1500)))
             .timeout(timeout)
             .build();
-        Self { base: format!("http://{host}"), agent, online: None, last_scan: None }
+        Self { base: format!("http://{host}"), agent, online: None, last_scan: None, greeted: false }
     }
 
     pub fn is_online(&self) -> bool {
@@ -156,6 +173,12 @@ impl Device {
             (Ok(_), Some(false) | None) => {
                 crate::log(&format!("pet connected at {}", self.base));
                 publish_base(&self.base);
+                // Every Bell launch starts the robot on its face (a screen picked earlier, or a
+                // stuck one, otherwise survives reboots and can look blank).
+                if !self.greeted {
+                    self.greeted = true;
+                    let _ = self.post("/api/view", &serde_json::json!({ "view": "face" }));
+                }
             }
             _ => {}
         }

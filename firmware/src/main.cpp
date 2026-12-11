@@ -101,6 +101,41 @@ static void applyLook() {
   panel.markDirty();
 }
 
+// Focus chip, top-left of any screen but the focus screen: pomodoro / timer on the robot,
+// or focus mode in the app. Lets focus run on whatever screen was picked.
+static uint32_t g_focusEnd = 0;  // millis() when the app's focus mode ends (0 = off)
+static uint32_t g_lockStart = 0; // millis() when Locked In began (0 = off); counts up
+static void drawFocusChip(uint32_t now) {
+  char label[8] = "";
+  uint32_t left = 0;
+  if (brain.pomoPhase() != PomoPhase::Off) {
+    strcpy(label, brain.pomoPhase() == PomoPhase::Focus ? "FOCUS" : "BREAK");
+    left = brain.pomoRemainMs(now);
+  } else if (brain.timerOn()) {
+    strcpy(label, "TIMER");
+    left = brain.timerRemainMs(now);
+  } else if (g_focusEnd && static_cast<int32_t>(g_focusEnd - now) > 0) {
+    strcpy(label, "FOCUS");
+    left = g_focusEnd - now;
+  } else if (g_lockStart) {
+    strcpy(label, "LOCKED");
+    left = now - g_lockStart;  // counts up
+  } else {
+    return;
+  }
+  const uint32_t s = (left + 999) / 1000;
+  char buf[20];
+  if (s >= 3600) snprintf(buf, sizeof buf, "%s %u:%02u:%02u", label, (unsigned)(s / 3600), (unsigned)(s / 60 % 60), (unsigned)(s % 60));
+  else snprintf(buf, sizeof buf, "%s %02u:%02u", label, (unsigned)(s / 60), (unsigned)(s % 60));
+  top.setFreeFont(&FreeSansBold9pt7b);
+  const int w = top.textWidth(buf) + 18;
+  const uint16_t bg = g_settings.accent ? g_settings.accent : kClaudeOrange;
+  top.fillSmoothRoundRect(6, 6, w, 22, 11, bg, TFT_BLACK);
+  top.setTextColor(TFT_BLACK);
+  top.setTextDatum(MC_DATUM);
+  top.drawString(buf, 6 + w / 2, 6 + 11);
+}
+
 static void drawClaudeBadge(uint32_t now) {
   const ClaudeState st = brain.claude();
   if (st == ClaudeState::None) return;
@@ -214,6 +249,7 @@ static void renderTop(uint32_t now) {
     }
     drawClaudeBadge(now);
   }
+  if (view != View::Focus) drawFocusChip(now);
 
   // Curtain reveal when switching between face and vinyl.
   const uint32_t t = now - g_viewSwitchAt;
@@ -297,6 +333,14 @@ static void handleState() {
     msg.sayText = say["text"].as<const char *>();
     msg.sayMood = moodOr(say["mood"], Mood::Excited);
     msg.sayMs = say["ms"] | 6000;
+  }
+  if (!doc["focus_left"].isNull()) {
+    const uint32_t left = doc["focus_left"] | 0;
+    g_focusEnd = left ? millis() + left * 1000UL : 0;
+  }
+  if (!doc["locked"].isNull()) {
+    const uint32_t secs = doc["locked"] | 0;
+    g_lockStart = secs ? millis() - secs * 1000UL : 0;
   }
   if (doc["persona"].is<const char *>()) g_char = characterFromPersona(String(doc["persona"].as<const char *>()));
   if (!doc["talk"].isNull()) g_charFace.setTalking(doc["talk"] | false);
@@ -488,6 +532,7 @@ static void handleView() {
   mediaStop();  // picking a screen leaves media mode
   if (v == "next") brain.cycleView(now);
   else if (!brain.setView(v, now)) return sendErr("bad view");
+  prefs.putString("view", viewName(brain.pinnedView()));  // survives a reboot
   server.send(200, "application/json", String("{\"ok\":true,\"view\":\"") + viewName(brain.topView(now)) + "\"}");
 }
 
@@ -498,8 +543,7 @@ static void handleTimer() {
   const String action = doc["action"] | "";
   const uint32_t secs = doc["seconds"] | 0;
   if (!brain.timer(action, secs)) return sendErr("bad timer action");
-  if (action != "stop") brain.setView("focus", millis());
-  sendOk();
+  sendOk();  // the screen stays: a picked screen shows a focus chip, "auto" shows the timer
 }
 
 static void handleStopwatch() {
@@ -508,7 +552,6 @@ static void handleStopwatch() {
   if (!parseBody(doc)) return;
   const String action = doc["action"] | "toggle";
   if (!brain.stopwatch(action)) return sendErr("bad stopwatch action");
-  if (action != "reset" && action != "stop") brain.setView("focus", millis());
   sendOk();
 }
 
@@ -688,6 +731,7 @@ void setup() {
 
   prefs.begin("deskpet", false);
   g_settings.load(prefs);
+  brain.setView(prefs.getString("view", "auto"), millis());
 
   tft.init();
   tft.invertDisplay(true);  // this clone panel is inverted (see DEAD_ZONE_FIX_HISTORY.md)

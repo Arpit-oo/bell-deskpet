@@ -74,8 +74,10 @@ class Brain {
   bool helperOnline(uint32_t now) const;
   bool showMusicView(uint32_t now) const;
   View topView(uint32_t now) const;          // resolved view (never Auto)
-  View cycleView(uint32_t now);              // next view, pinned for a while
+  View cycleView(uint32_t now);              // next view, pinned until changed
   bool setView(const String &name, uint32_t now);
+  // The screen picked by hand ("auto" = none): kept until changed, saved across reboots.
+  View pinnedView() const { return pinned_; }
   const String &taskTitle() const { return taskTitle_; }
   int tasksLeft() const { return tasksLeft_; }
   ClaudeState claude() const { return claude_; }
@@ -125,7 +127,7 @@ class Brain {
   uint32_t swStart_ = 0, swAcc_ = 0;
 
   View pinned_ = View::Auto;
-  uint32_t pinnedUntil_ = 0;
+
   String taskTitle_;
   int tasksLeft_ = 0;
 

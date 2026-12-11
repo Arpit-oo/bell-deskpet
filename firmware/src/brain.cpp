@@ -265,10 +265,10 @@ const char *viewName(View v) {
   }
 }
 
-constexpr uint32_t kPinMs = 120000;  // manual view sticks for 2 min
-
+// A screen picked by hand stays until another is picked ("auto" gives control back).
+// Timers / pomodoro no longer take over a picked screen: a focus chip shows instead.
 View Brain::topView(uint32_t now) const {
-  if (pinned_ != View::Auto && static_cast<int32_t>(pinnedUntil_ - now) > 0) {
+  if (pinned_ != View::Auto) {
     if (pinned_ == View::Music && !music_.hasTrack()) return View::Face;
     return pinned_;
   }
@@ -285,7 +285,6 @@ View Brain::cycleView(uint32_t now) {
                                  : View::Face;
   if (next == View::Music && !music_.hasTrack()) next = View::Clock;
   pinned_ = next;
-  pinnedUntil_ = now + kPinMs;
   return next;
 }
 
@@ -299,7 +298,6 @@ bool Brain::setView(const String &name, uint32_t now) {
   else if (name == "auto") v = View::Auto;
   else return false;
   pinned_ = v;
-  pinnedUntil_ = now + kPinMs;
   return true;
 }
 
