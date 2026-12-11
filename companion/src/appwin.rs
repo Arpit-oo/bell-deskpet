@@ -35,29 +35,11 @@ fn focus_existing() -> bool {
     true
 }
 
-/// Black rounded tile with two white eyes, same look as the notch.
+/// The Bell logo (same art as the exe icon, `assets/bell.ico`).
 fn icon() -> Option<Icon> {
-    const N: u32 = 64;
-    let mut px = vec![0u8; (N * N * 4) as usize];
-    let r = 14.0f32;
-    let eyes = [(18.0f32, 22.0f32), (38.0, 22.0)];
-    for y in 0..N {
-        for x in 0..N {
-            let (fx, fy) = (x as f32 + 0.5, y as f32 + 0.5);
-            // Rounded-square mask.
-            let qx = (fx - N as f32 / 2.0).abs() - (N as f32 / 2.0 - r);
-            let qy = (fy - N as f32 / 2.0).abs() - (N as f32 / 2.0 - r);
-            let d = (qx.max(0.0).powi(2) + qy.max(0.0).powi(2)).sqrt();
-            if d > r {
-                continue;
-            }
-            let eye = eyes.iter().any(|&(ex, ey)| fx >= ex && fx < ex + 8.0 && fy >= ey && fy < ey + 20.0);
-            let c = if eye { 248 } else { 8 };
-            let i = ((y * N + x) * 4) as usize;
-            px[i..i + 4].copy_from_slice(&[c, c, c, 255]);
-        }
-    }
-    Icon::from_rgba(px, N, N).ok()
+    let img = image::load_from_memory(include_bytes!("../assets/bell-256.png")).ok()?.into_rgba8();
+    let (w, h) = img.dimensions();
+    Icon::from_rgba(img.into_raw(), w, h).ok()
 }
 
 pub fn run() {

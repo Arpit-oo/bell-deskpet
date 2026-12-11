@@ -92,6 +92,23 @@ pub struct Prefs {
     /// Project folders (Claude Code terminals) whose alerts are ignored entirely.
     #[serde(default)]
     pub claude_muted: Vec<String>,
+    /// Robot portrait / themed face size: "normal" | "big" | "fill".
+    #[serde(default = "default_face_size")]
+    pub face_size: String,
+    /// Bell's own output volume, 0-100 (sounds + voice; system volume untouched).
+    #[serde(default = "default_volume")]
+    pub volume: u8,
+    /// Mute all: no sounds, no voice, no unprompted pop-ups. Bubbles for reminders still show
+    /// (silently); replies to you still speak.
+    #[serde(default)]
+    pub dnd: bool,
+}
+
+fn default_face_size() -> String {
+    "big".into()
+}
+fn default_volume() -> u8 {
+    100
 }
 
 fn default_face_style() -> String {
@@ -127,6 +144,9 @@ impl Default for Prefs {
             face_style: default_face_style(),
             quiet_chatter: false,
             claude_muted: Vec::new(),
+            face_size: default_face_size(),
+            volume: default_volume(),
+            dnd: false,
         }
     }
 }
@@ -286,7 +306,7 @@ pub fn parse_hm(s: &str) -> Option<u32> {
     (h < 24 && m < 60).then_some(h * 60 + m)
 }
 
-fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
+pub(crate) fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
     let y = if m <= 2 { y - 1 } else { y };
     let era = if y >= 0 { y } else { y - 399 } / 400;
     let yoe = y - era * 400;
@@ -295,7 +315,7 @@ fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
     era * 146097 + doe - 719468
 }
 
-fn civil_from_days(z: i64) -> (i64, i64, i64) {
+pub(crate) fn civil_from_days(z: i64) -> (i64, i64, i64) {
     let z = z + 719468;
     let era = if z >= 0 { z } else { z - 146096 } / 146097;
     let doe = z - era * 146097;

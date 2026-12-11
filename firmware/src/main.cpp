@@ -11,8 +11,8 @@
 //   POST /api/anim        {"name":"lookaround|curious|wiggle|yawn|peek"}
 //   POST /api/claude      {"state":"working|waiting|done|none","project":"bell"}
 //   POST /api/pomodoro    {"action":"start|stop|skip"}
-//   POST /api/art         {"data":"<base64 56x56 big-endian RGB565>"}
-//   POST /api/frame       multipart JPEG (<= 14 KB safe, <= 320x240): full-screen media mode
+//   POST /api/view, /api/timer, /api/stopwatch, /api/diag (see routes in setup())
+//   TCP :81               raw frames (JPEG media, album art 'A'), see pollFrameStream
 //   POST /api/media       {"action":"stop"} leave media mode
 
 #include <Arduino.h>
@@ -24,7 +24,6 @@
 #include <WebServer.h>
 #include <WiFi.h>
 #include <WiFiManager.h>
-#include <mbedtls/base64.h>
 #include <TJpg_Decoder.h>
 
 #include "brain.h"
@@ -65,6 +64,19 @@ static bool g_netUp = false;
 // Character face (persona with a trained voice) + talking flag, from /api/state.
 static Character g_char = Character::None;
 static uint8_t g_faceStyle = 0;  // 0 character, 1 themed eyes, 2 vanilla eyes
+// Portrait / themed face size (app → Robot → Face size): 0 normal, 1 big (portrait fills the
+// 150 px canvas height), 2 fill (a bit past it: antennae / hair tips crop). Vanilla eyes ignore it.
+static uint8_t g_faceSize = 1;
+
+// Portrait scale + centre y for the chosen size. Design-unit top / bottom per character.
+static void portraitFit(Character c, float e, float &k, int &cy) {
+  float t = -80, b = 58;                                  // Prime (antennae to chin)
+  if (c == Character::AllMight) t = -82, b = 74;          // hair horns to collar
+  else if (c == Character::Modi) t = -52, b = 74;         // hair to kurta
+  const float fit = (EYES_H - 8) / (b - t);
+  k = g_faceSize == 0 ? 0.88f : (g_faceSize == 2 ? fit * 1.15f : fit);
+  cy = static_cast<int>(EYES_H / 2 - (t + b) / 2 * k + 3 - 3 * e);
+}
 static CharFace g_charFace;
 
 // Media mode: JPEG frames streamed from the companion, drawn straight to the panel.
@@ -214,7 +226,10 @@ static void renderTop(uint32_t now) {
     const bool themed = !portrait && g_faceStyle != 2 && g_char != Character::None;
     if (portrait) {
       PHASE(7);
-      g_charFace.draw(top, g_char, EYES_W / 2, static_cast<int>(82 - 4 * e), 0.88f, brain.currentMood(), now, eyes.expr());
+      float pk;
+      int pcy;
+      portraitFit(g_char, e, pk, pcy);
+      g_charFace.draw(top, g_char, EYES_W / 2, pcy, pk, brain.currentMood(), now, eyes.expr());
     } else {
       const int ey = static_cast<int>(84 - 6 * e);
       const float es = 1.0f + 0.08f * e;
@@ -228,14 +243,14 @@ static void renderTop(uint32_t now) {
       eyes.setEyeScale(themed ? themedEyeScale(g_char) : 1.0f);
       // Themed faces need head room on the 150 px canvas: a bit smaller overall.
       // Pets on vanilla eyes too: eyes + whiskers / tongue at one scale (like the notch).
-      const float k = (themed || petVanilla) ? 0.78f : es;
+      const float k = themed ? (g_faceSize == 0 ? 0.78f : g_faceSize == 2 ? 1.0f : 0.88f) : petVanilla ? 0.78f : es;
       CharAnim a{};
       if (themed || petVanilla) {
         a = g_charFace.anim(brain.currentMood(), now);
         a.joy = max(a.joy, eyes.expr().happy);  // laugh / love also lift moustache, wobble antennae
       }
       PHASE(8);
-      eyes.draw(top, EYES_W / 2, (themed || petVanilla) ? 80 : ey, k);
+      eyes.draw(top, EYES_W / 2, themed ? static_cast<int>(80 + (k - 0.78f) * 14) : petVanilla ? 80 : ey, k);
       if (themed) {
         // After the eyes: the face fills only what is still black, so lid / smile cut-outs
         // show the helmet / skin behind them, and it sits on this frame's eye position.
@@ -347,6 +362,15 @@ static void handleState() {
   if (doc["face"].is<const char *>()) {
     const String f = doc["face"].as<const char *>();
     g_faceStyle = f == "themed" ? 1 : (f == "classic" ? 2 : 0);
+  }
+  if (doc["face_size"].is<const char *>()) {
+    const String z = doc["face_size"].as<const char *>();
+    g_faceSize = z == "normal" ? 0 : (z == "fill" ? 2 : 1);
+  }
+  // Name from the app (RAM only; "Break time, <name>" lines).
+  if (doc["name"].is<const char *>()) {
+    const char *n = doc["name"];
+    if (*n) g_settings.name = n;
   }
   PHASE(40);
   brain.apply(msg);
@@ -482,12 +506,15 @@ static bool readExact(uint8_t *dst, size_t len) {
 }
 
 static void pollFrameStream() {
-  if (!g_frameCli || !g_frameCli.connected()) {
-    WiFiClient c = g_frameSrv.available();
-    if (!c) return;
+  // A new client always takes over: after the laptop sleeps the old socket can still look
+  // "connected" and would otherwise lock every reconnect out.
+  WiFiClient c = g_frameSrv.available();
+  if (c) {
+    if (g_frameCli) g_frameCli.stop();
     g_frameCli = c;
     g_frameCli.setNoDelay(true);
   }
+  if (!g_frameCli || !g_frameCli.connected()) return;
   if (g_frameCli.available() < 5) return;
   uint8_t hdr[5];
   if (!readExact(hdr, 5)) return g_frameCli.stop();
@@ -604,20 +631,6 @@ static void handlePomodoro() {
   sendOk();
 }
 
-static void handleArt() {
-  PHASE(29);
-  JsonDocument doc;
-  if (!parseBody(doc)) return;
-  const char *b64 = doc["data"] | "";
-  const size_t need = ART_SIZE * ART_SIZE * 2;
-  static uint8_t buf[ART_SIZE * ART_SIZE * 2 + 4];
-  size_t olen = 0;
-  const int rc = mbedtls_base64_decode(buf, sizeof(buf), &olen, reinterpret_cast<const unsigned char *>(b64),
-                                       strlen(b64));
-  if (rc != 0 || olen != need || !music.setArt(buf, olen)) return sendErr("bad art");
-  sendOk();
-}
-
 static void handleSettingsGet() {
   PHASE(35); server.send(200, "application/json", g_settings.toJson()); 
 }
@@ -634,22 +647,6 @@ static void handleSettingsPost() {
     panel.markDirty();
   }
   server.send(200, "application/json", g_settings.toJson());
-}
-
-// Legacy v1 endpoint: {"rotation":1|3,"name":"..."}
-static void handleConfig() {
-  PHASE(33);
-  JsonDocument doc;
-  if (!parseBody(doc)) return;
-  JsonDocument mapped;
-  if (doc["rotation"].is<int>()) mapped["flip"] = doc["rotation"].as<int>() == 3;
-  if (doc["name"].is<const char *>()) mapped["name"] = doc["name"];
-  const uint8_t oldRot = g_settings.rotation;
-  if (g_settings.apply(mapped.as<JsonVariantConst>())) {
-    g_settings.save(prefs);
-    if (g_settings.rotation != oldRot) applyLook();
-  }
-  sendOk();
 }
 
 // ---------------------------------------------------------------- network
@@ -711,10 +708,8 @@ static void onNetworkUp() {
   server.on("/api/anim", HTTP_POST, handleAnim);
   server.on("/api/claude", HTTP_POST, handleClaude);
   server.on("/api/pomodoro", HTTP_POST, handlePomodoro);
-  server.on("/api/art", HTTP_POST, handleArt);
   server.on("/api/frame", HTTP_POST, handleFrame, handleFrameUpload);
   server.on("/api/media", HTTP_POST, handleMedia);
-  server.on("/api/config", HTTP_POST, handleConfig);
   server.onNotFound([]() { server.send(404, "application/json", "{\"ok\":false}"); });
   server.begin();
 
@@ -759,6 +754,7 @@ void setup() {
   panel.update(millis());
 
   WiFi.mode(WIFI_STA);
+  WiFi.setSleep(false);  // modem sleep drops off Windows hotspots silently
   WiFi.setHostname(PET_HOSTNAME);
   wm.setConnectTimeout(12);
   wm.setConnectRetries(2);
@@ -796,6 +792,17 @@ void loop() {
       }
     } else {
       lostAt = 0;
+      // "Connected" but Bell hasn't reached us for 2 min: the link can die silently (no ping,
+      // status still WL_CONNECTED). Rejoin the hotspot, then every 3 min while it stays quiet.
+      // Harmless when Bell is simply closed: the face keeps running through a rejoin.
+      static uint32_t lastRejoin = 0;
+      const uint32_t t = millis();
+      if (!brain.helperOnline(t) && t > 120000 && t - lastRejoin > (lastRejoin ? 180000UL : 120000UL)) {
+        lastRejoin = t;
+        Serial.println("[wifi] Bell silent, rejoining hotspot");
+        WiFi.disconnect(false);
+        WiFi.begin();
+      }
     }
   } else {
     wm.process();
@@ -805,6 +812,17 @@ void loop() {
   const uint32_t now = millis();
   PHASE(4);
   brain.update(now);
+  // Bell went quiet: forget what only Bell keeps up to date, so nothing stale stays on screen
+  // (a LOCKED chip counting for hours after you unlocked, a mouth stuck talking, a Claude badge).
+  static bool helperWas = false;
+  const bool helperNow = brain.helperOnline(now);
+  if (helperWas && !helperNow) {
+    g_focusEnd = 0;
+    g_lockStart = 0;
+    g_charFace.setTalking(false);
+    brain.setClaude("none", "");
+  }
+  helperWas = helperNow;
   PHASE(5);
   eyes.update(now);
   PHASE(0);

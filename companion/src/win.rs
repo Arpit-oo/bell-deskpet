@@ -14,7 +14,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     EnumWindows, GetForegroundWindow, GetWindowTextLengthW, GetWindowTextW, GetWindowThreadProcessId,
 };
 
-fn wide(s: &str) -> Vec<u16> {
+pub fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain(std::iter::once(0)).collect()
 }
 
@@ -131,15 +131,6 @@ pub fn idle_ms() -> u64 {
             return 0;
         }
         GetTickCount().wrapping_sub(lii.dwTime) as u64
-    }
-}
-
-/// Local hour (0-23) and a day key (yyyymmdd).
-pub fn local_hour_and_day() -> (u32, u32) {
-    unsafe {
-        let mut st: SYSTEMTIME = std::mem::zeroed();
-        GetLocalTime(&mut st);
-        (st.wHour as u32, st.wYear as u32 * 10000 + st.wMonth as u32 * 100 + st.wDay as u32)
     }
 }
 

@@ -18,6 +18,7 @@ mod ai;
 mod commands;
 mod hindi;
 mod chars;
+mod clock;
 mod robot_media;
 mod petvoice;
 mod prime;
@@ -297,6 +298,10 @@ fn run(cfg: Config) {
     let mut last_tick = start;
     let mut last_save = start;
     let mut last_checks: Option<Instant> = None;
+    // Reminders that came due while Locked In, said after unlock.
+    let mut held: Vec<String> = Vec::new();
+    // Last Claude Code badge: (state, project, since).
+    let mut claude_now: (String, String, Instant) = ("none".into(), String::new(), start);
     let mut pomo_focus_min: u64 = 25;
     let mut focus_warned: Option<Instant> = None;
     let mut was_locked = false;
@@ -342,20 +347,22 @@ fn run(cfg: Config) {
 
         let committed = tracker.current().clone();
         let minutes = tracker.minutes(now);
-        let (hour, day) = win::local_hour_and_day();
+        let lt = win::local_now();
 
         // Focus mode / Locked In from the notch menu.
         if let Some((kind, v)) = overlay::take_mode_pick() {
             let mut sh = shared.lock().unwrap();
             if kind == "focus" {
-                sh.live.focus_until = if v == 0 { 0 } else { server::unix_now() + v * 60 };
+                sh.live.set_focus(v);
                 drop(sh);
                 if v > 0 {
                     let text = format!("Focus mode: {v} minutes. Distractions blocked. Let's go!");
                     pending_say = Some((Say { text, mood: "focus", ms: 5000, sound: sound::Sound::Start }, now));
                 }
             } else {
-                sh.live.locked_since = if v == 1 { server::unix_now() } else { 0 };
+                // 2 = toggle (notch menu): resolved here against the live value, never a stale copy.
+                let on = if v == 2 { sh.live.locked_since == 0 } else { v == 1 };
+                sh.live.set_locked(on);
             }
         }
         // Tell the hype engine how long Locked In / focus mode have run, and announce Locked In.
@@ -380,9 +387,10 @@ fn run(cfg: Config) {
             }
         }
 
-        if pending_say.is_some() {
-            // just announced Locked In: let it speak first
-        } else if let Some(mut s) = hype.tick(now, &committed, minutes, transition.as_ref(), &np.music, hour, day) {
+        let dnd = shared.lock().unwrap().store.prefs.dnd;
+        if pending_say.is_some() || dnd {
+            // just announced Locked In: let it speak first. Mute all: no unprompted pop-ups.
+        } else if let Some(mut s) = hype.tick(now, &committed, minutes, transition.as_ref(), &np.music, lt) {
             s.text = prime::vary_opener(hype.persona(), &s.text);
             log(&format!("say [{}]: {}", s.mood, s.text));
             pending_say = Some((s, now));
@@ -390,7 +398,6 @@ fn run(cfg: Config) {
             pending_chatter = !hype.take_urgent();
         }
         // ---- everyday app: prefs, stats, app events, reminders, habits, focus ----
-        let lt = win::local_now();
         let today = lt.date();
         let (prefs, plan) = {
             let mut sh = shared.lock().unwrap();
@@ -430,6 +437,17 @@ fn run(cfg: Config) {
                 prefs
             }
         };
+        crate::audio_out::set_volume(prefs.volume);
+        // Clear a Claude badge whose terminal got muted, or that's been up 30 min (closed terminal).
+        if claude_now.0 != "none"
+            && (prefs.claude_muted.contains(&claude_now.1) || now.duration_since(claude_now.2) > Duration::from_secs(30 * 60))
+        {
+            claude_now.0 = "none".into();
+            if let Some(p) = &pet {
+                p.set_claude("none", &claude_now.1);
+            }
+            device.send_claude("none", &claude_now.1);
+        }
         if last_voice.as_deref().is_some_and(|v| v != prefs.voice_name) {
             voice::set_muted(false);
             voice::configure(&prefs.voice_name, &prefs.voice_style);
@@ -495,6 +513,7 @@ fn run(cfg: Config) {
                     pending_say = Some((Say { text, mood: "focus", ms: 5000, sound: sound::Sound::Start }, now));
                 }
                 server::AppEvent::Claude { state, project } => {
+                    claude_now = (state.clone(), project.clone(), now);
                     if let Some(p) = &pet {
                         p.set_claude(&state, &project);
                     }
@@ -503,7 +522,7 @@ fn run(cfg: Config) {
                     // spoken line already opens with it, so the alert sound is skipped.
                     let pet_speaks = prefs.voice && petvoice::is_pet(&prefs.personality);
                     // Locked In = motivation only: the badge still shows, but no sound or voice.
-                    let quiet = hype.locked();
+                    let quiet = hype.locked() || prefs.dnd;
                     if prefs.sounds && !quiet {
                         match state.as_str() {
                             "waiting" if pet_speaks => {}
@@ -533,9 +552,9 @@ fn run(cfg: Config) {
             };
             let mut sh = shared.lock().unwrap();
             let mut fired: Option<String> = None;
-            // Locked In = motivation only: reminders and habit nudges wait until you unlock
-            // ("every N min" ones fire right after; daily ones within their 30-min window).
+            // Locked In = motivation only: due reminders are held and said one by one after unlock.
             let locked = sh.live.locked_since > 0;
+            let mut held_dirty = false;
             for r in sh.store.reminders.iter_mut().filter(|r| r.enabled) {
                 let at = r.time.as_deref().and_then(store::parse_hm);
                 let fired_recently = r.last_fired > 0 && unix - r.last_fired < 20 * 3600;
@@ -545,13 +564,27 @@ fn run(cfg: Config) {
                     "once" => r.date.as_deref() == Some(today.as_str()) && at.is_some_and(|t| nowm >= t),
                     _ => false,
                 };
-                if due && fired.is_none() && !locked {
+                if due && (locked || fired.is_none()) {
                     r.last_fired = unix;
                     if r.kind == "once" {
                         r.enabled = false;
                     }
-                    fired = Some(commands::reminder_line(&prefs.personality, &r.text));
+                    let line = commands::reminder_line(&prefs.personality, &r.text);
+                    if locked {
+                        if !held.contains(&line) {
+                            held.push(line);
+                        }
+                        held_dirty = true;
+                    } else {
+                        fired = Some(line);
+                    }
                 }
+            }
+            if held_dirty {
+                sh.store.save();
+            }
+            if fired.is_none() && !locked && !held.is_empty() {
+                fired = Some(held.remove(0));
             }
             if fired.is_none() && !locked {
                 for h in sh.store.habits.iter_mut() {
@@ -719,10 +752,11 @@ fn run(cfg: Config) {
             // "" = original eyes (face_style classic)
             "persona": prefs.personality,
             "face": prefs.face_style,
+            "face_size": prefs.face_size,
             "talk": voice::is_speaking(),
         });
         // Position isn't part of the change key (it changes constantly).
-        let key = payload.to_string();
+        let mut key = payload.to_string();
         payload["music"]["position_ms"] = json!(pos_ms);
         // Focus mode time left: the robot shows a focus chip on whatever screen is up.
         {
@@ -731,6 +765,8 @@ fn run(cfg: Config) {
             payload["focus_left"] = json!(sh.live.focus_until.saturating_sub(unow));
             // Locked In: seconds so far (0 = off), shown on the robot as a "LOCKED 1:02:03" chip.
             payload["locked"] = json!(if sh.live.locked_since > 0 { unow.saturating_sub(sh.live.locked_since).max(1) } else { 0 });
+            // Turning focus / Locked In on or off is a change: send now, not on the next heartbeat.
+            key.push_str(&format!("{}{}", sh.live.focus_until > unow, sh.live.locked_since > 0));
         }
 
         // Resync when the user seeks (position jumps vs. what the pet extrapolates).
@@ -768,7 +804,7 @@ fn run(cfg: Config) {
 
         if let Some((s, _)) = &pending_say {
             if spoken.as_deref() != Some(s.text.as_str()) {
-                if prefs.sounds {
+                if prefs.sounds && !prefs.dnd {
                     sound::play(s.sound);
                 }
                 // Settings → "Quiet pop-ups" on: unprompted hype lines are SPOKEN at most once per
@@ -777,7 +813,7 @@ fn run(cfg: Config) {
                 let quiet = prefs.quiet_chatter
                     && pending_chatter
                     && chatter_spoken_at.is_some_and(|t| now.duration_since(t) < Duration::from_secs(20 * 60));
-                if prefs.voice && !quiet {
+                if prefs.voice && !quiet && !prefs.dnd {
                     sound::speak(&s.text);
                     if pending_chatter {
                         chatter_spoken_at = Some(now);
@@ -799,27 +835,30 @@ fn run(cfg: Config) {
             let events = device.send_state(&payload);
             last_ok = events.is_some();
             last_send = Some(now);
+            let chimes = prefs.sounds && !prefs.dnd;
             for ev in events.iter().flatten() {
+                // "pomo_start:50" carries the robot's pomodoro length in minutes.
+                let (ev, ev_mins) = ev.split_once(':').map_or((ev.as_str(), None), |(e, m)| (e, m.parse::<u64>().ok()));
                 let mut sh = shared.lock().unwrap();
-                match ev.as_str() {
+                match ev {
+                    // Chimes respect Mute all; pomodoro chimes also stay quiet while Locked In.
                     "pomo_start" | "pomo_focus" => {
-                        sh.live.focus_until = server::unix_now() + pomo_focus_min * 60;
+                        let mins = ev_mins.unwrap_or(pomo_focus_min);
+                        sh.live.focus_until = server::unix_now() + mins * 60;
                         sh.live.focus_kind = "pomodoro".into();
-                        if prefs.sounds {
+                        if chimes && !hype.locked() {
                             sound::play(sound::Sound::Start);
                         }
                     }
-                    "timer_done" => {
-                        if prefs.sounds {
-                            sound::play(sound::Sound::Bell);
-                        }
-                    }
+                    "timer_done" if chimes => sound::play(sound::Sound::Bell),
                     "pomo_break" => {
                         sh.live.focus_until = 0;
-                        if prefs.sounds {
+                        if chimes && !hype.locked() {
                             sound::play(sound::Sound::Break);
                         }
                     }
+                    // Stopped on the robot: end the focus it started.
+                    "pomo_stop" if sh.live.focus_kind == "pomodoro" => sh.live.focus_until = 0,
                     _ => {}
                 }
             }
@@ -838,7 +877,7 @@ fn run(cfg: Config) {
 /// Plays a face gesture on the robot (nod, shake, wink, laugh, dizzy, shy, pop, eyeroll...).
 fn gesture(device: &device::Device, name: &str) {
     if device.is_online() {
-        let _ = device.post("/api/anim", &json!({ "name": name }));
+        device::post_async("/api/anim", json!({ "name": name }));
     }
 }
 

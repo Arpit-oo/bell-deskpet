@@ -1,6 +1,6 @@
 ---
 tags: [companion, ui]
-updated: 2026-12-11
+updated: 2026-12-12
 ---
 
 # Overlay and App
@@ -107,3 +107,40 @@ Lines with `{m}` used the current window's minutes, which reset on every app swi
 - **Robot IP remembered** in `%APPDATA%\deskpet\pet_ip.txt`, used before the default host: no ~40 s rediscovery on start.
 - **Voice status** on the Personality page: "Prime loading" until the trained voice is up (~90 s), then "ready".
 - **Claude Code alerts** card (Personality page): per-terminal (project folder) switch. Muted = `prefs.claude_muted`, dropped in `/api/claude` (no sound, voice, badge). Seen list = `live.claude_seen`.
+
+## Sync + dock fixes (2026-12-12)
+- **Offline robot no longer freezes Bell.** `device.rs`: while the robot is unreachable, the
+  reachability check + ARP rescan run on a background thread (every 5 s, rescan every 15 s).
+  Before, each main-loop pass blocked ~44 s on connect timeouts, so Locked In off, bubbles,
+  Claude alerts etc. lagged by that much. `post()` / `settings()` fail at once while offline.
+- **Locked In toggle** in the app posts `{}`: the server flips its own state (a stale page
+  can't turn it back on).
+- **Bubble near a screen corner** (top/bottom dock): the bar slides sideways to stay on the
+  monitor and is capped to the on-screen part of the window; narrow = up to 3 lines.
+  Fillets only drawn on sides with room.
+- `POST /api/say {"text"}` shows a line on the notch + robot (handy for testing).
+
+## Quick controls, face size, volume, logo, lighter notch (2026-12-12)
+- **Sidebar quick controls** (every page): Mute all (`prefs.dnd`), Locked In, volume slider.
+  Mute all = no sounds, no voice, no unprompted pop-ups; reminders still show silently,
+  replies to you still speak.
+- **Today** starts with a focus strip: 25 / 50 / 90 min, Stop, Lock in.
+- **Volume** (`prefs.volume`, 0-100): gain in the `audio_out` mixer (squared curve), so voice
+  and effects follow; system volume untouched. Slider plays a test chime on release.
+- **Robot face size** (`prefs.face_size` normal/big/fill, Robot → Face): sent as `face_size`
+  in the state payload.
+- **Logo**: `assets/bell.ico` (+ `bell-256.png`), embedded by `build.rs` (winresource, rc.exe from
+  the Windows SDK) with FileDescription/ProductName "Bell". App window, notch window class and
+  `/favicon.ico` use it.
+- **Notch CPU**: frame rate adapts (14 ms busy, 33 ms idle face, 66 ms tucked) and a tucked
+  notch is drawn once then skipped. Idle CPU went from ~19 % of a core to ~1 %.
+
+## Sync pass 2 (2026-12-12)
+
+- `Live::set_focus` / `Live::set_locked` are the only writers. Stopping focus stops a robot pomodoro (else its next phase re-enabled focus); notch Locked In sends a toggle resolved against live state.
+- Claude badge clears when its terminal is muted or after 30 min; muted terminals still pass `none`/`done`.
+- Reminders due during Locked In are held and said one by one after unlock (were dropped).
+- Robot chimes respect Mute all (and Locked In for pomodoro); `gesture()` is async (never blocks the loop).
+- Focus / Locked In on-off is part of the robot change key (sent at once, not on heartbeat).
+- app.html drops poll responses that started before the last POST (stale page state flipping switches back).
+

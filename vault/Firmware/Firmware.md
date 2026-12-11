@@ -1,6 +1,6 @@
 ---
 tags: [firmware, esp32]
-updated: 2026-12-07
+updated: 2026-12-12
 ---
 
 # Firmware
@@ -26,7 +26,7 @@ Monochrome look (white face on black) to match the desktop notch.
 
 ## HTTP API (port 80, JSON)
 
-`/` · `/api/status` · `/api/config` · `/api/settings` (GET/POST) · `/api/state` (companion update) · `/api/say` · `/api/mood` · `/api/anim` · `/api/art` · `/api/claude` · `/api/view` · `/api/timer` · `/api/stopwatch` · `/api/pomodoro`
+`/` · `/api/status` · `/api/settings` (GET/POST) · `/api/state` (companion update) · `/api/say` · `/api/mood` · `/api/anim` · `/api/claude` · `/api/view` · `/api/timer` · `/api/stopwatch` · `/api/pomodoro`
 
 - Moods: idle happy excited focus music sleepy sus sad angry surprised love
 - Anims: nod shake wink laugh dizzy shy pop eyeroll yawn lookaround (+ curious, wiggle, peek)
@@ -101,3 +101,23 @@ Vanilla eyes (face `classic`) + cat / dog: `drawPetVanilla` (same as `chars::van
 - Timer / stopwatch no longer force the Focus screen, and a running pomodoro / timer doesn't take over a picked screen. Instead `drawFocusChip` draws a pill top-left on every screen but Focus/Life: `FOCUS 12:34` (pomodoro focus or the app's focus mode), `BREAK`, `TIMER`. On `auto` the Focus screen still comes up by itself.
 - Locked In: `/api/state` `locked` (seconds so far) → `LOCKED h:mm:ss` chip, counting up (lowest priority after pomodoro / timer / focus).
 - `/api/state` takes `focus_left` (seconds of the app's focus mode left, sent by the companion).
+
+## Stale state + WiFi self-heal (2026-12-12)
+- Companion silent for 20 s (`helperOnline` false) → clears focus timer, Locked In, talking and
+  the Claude badge, so the robot never sticks on "LOCKED" after Bell stops sending.
+- Companion silent 2 min while WiFi says connected → rejoin hotspot; repeat every 3 min.
+- `WiFi.setSleep(false)` (modem sleep drops silently on Windows hotspots).
+- Port-81 frame socket: a new client always replaces the old one (dead sockets after laptop
+  sleep used to block reconnects).
+
+## Face size (2026-12-12)
+- `face_size` in the state payload: `normal` (portrait 0.88), `big` (default: portrait scaled to
+  fill the 150 px canvas height, per-character extents in `portraitFit`), `fill` (big × 1.15,
+  tips crop). Themed faces: 0.78 / 0.88 / 1.0. Vanilla eyes unchanged.
+
+## Pomodoro sync + cleanup (2026-12-12)
+
+- Events back to the companion: `pomo_start:<min>` / `pomo_focus:<min>` carry the focus length; `pomo_stop` when stopped on the robot (only if one was running, so no echo loop).
+- `/api/state` `name` now sets `g_settings.name` (RAM) so "Break time, <name>" follows the app.
+- Removed dead `/api/art` (album art goes over TCP :81 'A' frames) and legacy `/api/config`.
+

@@ -608,9 +608,10 @@ impl Hype {
         minutes: u64,
         transition: Option<&Transition>,
         music: &Music,
-        hour: u32,
-        day: u32,
+        lt: crate::win::LocalTime,
     ) -> Option<Say> {
+        let (hour, day) = (lt.hour, lt.year * 10000 + lt.month * 100 + lt.day);
+        let hindi = self.persona == "modi";
         let raw_minutes = minutes;
         let minutes = self.stretch(now, act, raw_minutes);
         let locked = self.locked();
@@ -618,14 +619,19 @@ impl Hype {
         if !self.started {
             self.started = true;
             self.last_track = music.track.clone();
-            let text = self.line("greet", Some(act), minutes, "");
-            return self.emit(now, text, "excited", 6000);
+            // "It's quarter to 4 in the morning. Most people are asleep..." then the persona's hello.
+            let pick = self.rand(8);
+            if (1..=4).contains(&hour) {
+                self.late_night_day = day; // the greeting already said the late hour
+            }
+            let text = format!("{} {}", crate::clock::line(lt.hour, lt.minute, pick, hindi), self.line("greet", Some(act), minutes, ""));
+            return self.emit(now, text, "excited", 9000);
         }
 
         // 2. Category changes.
         if let Some(t) = transition {
             if t.from == Category::Away && t.to != Category::Away {
-                let text = self.line("back", Some(act), minutes, "");
+                let text = format!("{} {}", crate::clock::now_prefix(lt.hour, lt.minute, hindi), self.line("back", Some(act), minutes, ""));
                 return self.emit(now, text, "happy", 5000);
             }
             if t.to == Category::Code {
@@ -689,7 +695,7 @@ impl Hype {
         // 6. Late night, once per night (never while Locked In).
         if (1..=4).contains(&hour) && act.category != Category::Away && self.late_night_day != day && !locked {
             self.late_night_day = day;
-            let text = format!("It's {} AM... sleep is a feature too, {}.", hour, self.name);
+            let text = crate::clock::late_night(hour, lt.minute, &self.name, hindi);
             return self.emit(now, text, "sleepy", 7000);
         }
 

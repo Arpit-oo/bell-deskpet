@@ -1,6 +1,6 @@
 ---
 tags: [decisions]
-updated: 2026-12-11
+updated: 2026-12-12
 ---
 
 # Decision Log
@@ -9,6 +9,10 @@ Back to [[00 Home]] · Newest first. Add a line for every choice someone might l
 
 | Date | Decision | Why |
 |---|---|---|
+| 2026-12-12 | Time said in words + hour-aware line in greeting / back / late night; "what time is it" is a CPU command | Arpit: "it's quarter to 4, most are asleep, you're awake" |
+| 2026-12-12 | Single writers `Live::set_focus` / `set_locked`; held reminders during Locked In; removed robot `/api/art` + `/api/config` | Sync-bug pass + code reduction |
+| 2026-12-12 | Robot portraits default to "big" (fit canvas height); Mute all + volume in the sidebar; exe icon via build.rs; adaptive notch frame rate | Arpit: faces too small, couldn't find mute, default exe icon, optimise |
+| 2026-12-12 | Offline robot probing on a background thread; robot clears companion-only state after 20 s silence; WiFi no-sleep + rejoin when Bell silent 2 min | Robot stuck on "LOCKED" and Bell lagged 44 s per loop while robot was offline |
 | 2026-12-11 | Locked In = motivation only: Claude alerts silent (badge stays), reminders + habit nudges held until unlock | Arpit wanted one mode where only motivation gets through |
 | 2026-12-11 | Claude alerts mutable per terminal (project folder) | One terminal's alerts were annoying |
 | 2026-12-11 | Bell puts the robot on its face at every launch | Pinned screens survive reboots; robot looked blank |

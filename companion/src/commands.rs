@@ -33,6 +33,8 @@ pub enum Cmd {
     EyeColor { theme: String },
     /// Robot face animation (nod, laugh, rainbow, glitch, cry, starry...)
     Anim { name: String },
+    /// "what time is it": the time, said the way people say it, plus a line for the hour.
+    Time,
 }
 
 #[derive(Clone, Debug)]
@@ -573,6 +575,13 @@ fn pet(path: &str, body: serde_json::Value) -> bool {
 }
 
 fn parse_clause(c: &str, now: &Now) -> Option<Vec<Cmd>> {
+    let t = c.trim_end_matches(['?', '.', '!']).trim();
+    if ["what time is it", "what's the time", "whats the time", "what is the time", "tell me the time", "time", "time check", "what time"]
+        .contains(&t)
+        || t.starts_with("what time is it")
+    {
+        return Some(vec![Cmd::Time]);
+    }
     if let Some(v) = parse_face(c) {
         return Some(v);
     }
@@ -650,17 +659,6 @@ pub fn parse(text: &str, now: &Now) -> Option<Vec<Cmd>> {
     (!out.is_empty()).then_some(out)
 }
 
-fn speak_time(t: &str) -> String {
-    let (h, m) = t.split_once(':').map(|(h, m)| (h.parse::<u32>().unwrap_or(0), m.parse::<u32>().unwrap_or(0))).unwrap_or((0, 0));
-    let (h12, ap) = match h {
-        0 => (12, "AM"),
-        1..=11 => (h, "AM"),
-        12 => (12, "PM"),
-        _ => (h - 12, "PM"),
-    };
-    if m == 0 { format!("{h12} {ap}") } else { format!("{h12}:{m:02} {ap}") }
-}
-
 fn capitalize(s: &str) -> String {
     let mut c = s.chars();
     c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default()
@@ -682,19 +680,6 @@ fn join_with(items: &[String], and: &str) -> String {
 /// hi-IN base voice reads it naturally.
 fn is_hi(persona: &str) -> bool {
     persona == "modi"
-}
-
-/// "18:00" -> "शाम 6 बजे"
-fn hi_time(t: &str) -> String {
-    let (h, m) = t.split_once(':').map(|(h, m)| (h.parse::<u32>().unwrap_or(0), m.parse::<u32>().unwrap_or(0))).unwrap_or((0, 0));
-    let part = match h {
-        4..=11 => "सुबह",
-        12..=15 => "दोपहर",
-        16..=19 => "शाम",
-        _ => "रात",
-    };
-    let h12 = if h % 12 == 0 { 12 } else { h % 12 };
-    if m == 0 { format!("{part} {h12} बजे") } else { format!("{part} {h12} बजकर {m} मिनट") }
 }
 
 fn join_hi(items: &[String]) -> String {
@@ -791,13 +776,13 @@ pub fn run(shared: &SharedRef, tx: &Sender<AppEvent>, cmds: &[Cmd], now: &Now) -
                             format!("हर {every_min} मिनट")
                         }
                     } else if *daily {
-                        format!("रोज़ {}", hi_time(time))
+                        format!("रोज़ {}", crate::clock::hm_hi(time))
                     } else if *guessed {
                         "30 मिनट में".to_string()
                     } else if tomorrow {
-                        format!("कल {}", hi_time(time))
+                        format!("कल {}", crate::clock::hm_hi(time))
                     } else {
-                        hi_time(time)
+                        crate::clock::hm_hi(time)
                     };
                     format!("मैं आपको {when} याद दिलाऊँगा: {text}।")
                 } else {
@@ -809,13 +794,13 @@ pub fn run(shared: &SharedRef, tx: &Sender<AppEvent>, cmds: &[Cmd], now: &Now) -
                             format!("every {every_min} minutes")
                         }
                     } else if *daily {
-                        format!("every day at {}", speak_time(time))
+                        format!("every day at {}", crate::clock::hm_12(time))
                     } else if *guessed {
                         "in 30 minutes".to_string()
                     } else if tomorrow {
-                        format!("tomorrow at {}", speak_time(time))
+                        format!("tomorrow at {}", crate::clock::hm_12(time))
                     } else {
-                        format!("at {}", speak_time(time))
+                        format!("at {}", crate::clock::hm_12(time))
                     };
                     format!("I'll remind you to {text} {when}.")
                 });
@@ -826,9 +811,9 @@ pub fn run(shared: &SharedRef, tx: &Sender<AppEvent>, cmds: &[Cmd], now: &Now) -
                 sh.store.habits.push(Habit { id, name: name.clone(), time: time.clone(), done_days: vec![], nudged_on: None });
                 changed = true;
                 said.push(match (hi, time) {
-                    (true, Some(t)) => format!("नई आदत शुरू: {name}। रोज़ {} याद दिलाऊँगा।", hi_time(t)),
+                    (true, Some(t)) => format!("नई आदत शुरू: {name}। रोज़ {} याद दिलाऊँगा।", crate::clock::hm_hi(t)),
                     (true, None) => format!("नई आदत शुरू: {name}। रोज़ निभाइए, मित्र!"),
-                    (false, Some(t)) => format!("New habit: {name}. I'll nudge you every day at {}.", speak_time(t)),
+                    (false, Some(t)) => format!("New habit: {name}. I'll nudge you every day at {}.", crate::clock::hm_12(t)),
                     (false, None) => format!("New habit: {name}. Let's build that streak."),
                 });
             }
@@ -872,6 +857,7 @@ pub fn run(shared: &SharedRef, tx: &Sender<AppEvent>, cmds: &[Cmd], now: &Now) -
                     });
                 }
             }
+            Cmd::Time => said.push(crate::clock::line(now.hour, now.minute, seed, hi)),
             Cmd::List => {
                 let mut open: Vec<&Task> = sh.store.tasks.iter().filter(|t| !t.done && t.due.as_deref().map_or(true, |d| d <= now.date.as_str())).collect();
                 open.sort_by_key(|t| std::cmp::Reverse(t.priority));
@@ -1095,10 +1081,9 @@ mod tests {
     }
 
     #[test]
-    fn hindi_time() {
-        assert_eq!(hi_time("18:00"), "शाम 6 बजे");
-        assert_eq!(hi_time("07:30"), "सुबह 7 बजकर 30 मिनट");
-        assert_eq!(hi_time("22:00"), "रात 10 बजे");
+    fn time_question() {
+        assert_eq!(p("what time is it?"), vec![Cmd::Time]);
+        assert_eq!(p("hey bell what's the time"), vec![Cmd::Time]);
     }
 
     #[test]

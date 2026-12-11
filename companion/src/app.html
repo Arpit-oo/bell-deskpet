@@ -15,7 +15,11 @@ nav{border-right:1px solid var(--line);padding:26px 16px;position:sticky;top:0;h
 @keyframes bl{0%,93%,100%{transform:scaleY(1)}96%{transform:scaleY(.1)}}
 nav a{color:var(--dim);text-decoration:none;padding:10px 12px;border-radius:12px;font-weight:500;cursor:pointer;display:flex;gap:10px;align-items:center}
 nav a:hover{color:var(--txt);background:var(--card)}nav a.on{color:var(--txt);background:var(--card2);box-shadow:inset 0 0 0 1px var(--line)}
-nav .foot{margin-top:auto;font-size:12px;color:var(--mute);padding:0 12px}
+nav .quick{margin-top:auto;border-top:1px solid var(--line);padding:14px 4px 6px;display:flex;flex-direction:column;gap:10px}
+nav .quick .tog{padding:0 8px;font-size:13px}
+.vol{display:flex;align-items:center;gap:8px;padding:0 8px;font-size:12px;color:var(--dim)}.vol input{flex:1;accent-color:var(--acc)}
+.fstrip{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+nav .foot{margin-top:6px;font-size:12px;color:var(--mute);padding:0 12px}
 .dot{width:8px;height:8px;border-radius:50%;display:inline-block;background:var(--mute)}.dot.on{background:var(--ok)}
 main{padding:34px 40px 80px;max-width:1180px;width:100%}
 h1{font-size:34px;letter-spacing:-.03em;margin:0;font-weight:800}
@@ -163,6 +167,11 @@ html.native ::-webkit-scrollbar-track{background:#000}
   <a data-p="focus">Focus</a>
   <a data-p="pet">Robot</a>
   <a data-p="settings">Personality</a>
+  <div class="quick">
+    <div class="tog" title="No sounds, no voice, no pop-up chatter. Reminders still show silently; replies to you still speak."><span>&#128277; Mute all</span><div class="switch" data-pref="dnd"></div></div>
+    <div class="tog" title="Motivation only: alerts silent, reminders wait until you unlock"><span>&#128274; Locked In</span><div class="switch" id="locksw2" onclick="lockToggle()"></div></div>
+    <div class="vol" title="Bell's volume (sounds + voice)"><span id="volic">&#128264;</span><input type="range" min="0" max="100" step="5" id="vol" oninput="volSet(this.value,false)" onchange="volSet(this.value,true)"><span id="volv" style="width:30px;text-align:right">100</span></div>
+  </div>
   <div class="foot"><span class="dot" id="petdot"></span> <span id="petst">pet offline</span></div>
 </nav>
 <main>
@@ -192,6 +201,11 @@ html.native ::-webkit-scrollbar-track{background:#000}
 <section class="page on" id="p-today">
   <div class="top"><div><h1 id="hello">Hey</h1><div class="sub" id="datel"></div></div>
     <div class="pills" id="livepills"></div></div>
+  <div class="card" style="margin-bottom:16px"><div class="fstrip"><b style="margin-right:6px">Focus</b>
+    <button class="pri" onclick="focus(25)">25 min</button><button onclick="focus(50)">50 min</button><button onclick="focus(90)">90 min</button>
+    <button class="ghost" id="focusoff" onclick="focus(0)" style="display:none">Stop</button>
+    <span class="sub" id="focusleft" style="margin-left:6px"></span>
+    <span style="margin-left:auto"></span><button class="ghost" onclick="lockToggle()" id="lockbtn">&#128274; Lock in</button></div></div>
   <div class="grid">
     <div class="card c8"><h2>Right now <span class="sub" id="window"></span></h2>
       <div class="now" id="nowbox"></div></div>
@@ -305,6 +319,8 @@ html.native ::-webkit-scrollbar-track{background:#000}
       <div class="tog" style="margin-top:12px"><div><b>Full screen</b><div class="hint" style="margin:0">hide the robot's bottom strip</div></div><div class="switch" id="fullsw" onclick="fullscreen()"></div></div></div>
     <div class="card c12"><h2>Face</h2>
       <div class="seg" id="facestyle"><button data-f="character" onclick="faceStyle('character')">Character<span class="hint" style="display:block;margin:0">portrait for Prime / All Might / Modi</span></button><button data-f="themed" onclick="faceStyle('themed')">Themed eyes<span class="hint" style="display:block;margin:0">original + their hair / helmet</span></button><button data-f="classic" onclick="faceStyle('classic')">Vanilla<span class="hint" style="display:block;margin:0">the plain eyes</span></button></div>
+      <div class="hint" style="margin:14px 0 6px">Face size on the robot (character + themed faces)</div>
+      <div class="seg" id="facesize"><button data-z="normal" onclick="faceSize('normal')">Normal</button><button data-z="big" onclick="faceSize('big')">Big<span class="hint" style="display:block;margin:0">fills the screen height</span></button><button data-z="fill" onclick="faceSize('fill')">Fill<span class="hint" style="display:block;margin:0">bigger, edges crop</span></button></div>
       <div class="hint" style="margin:14px 0 6px">Robot eye colour (vanilla / themed eyes)</div>
       <div class="row" style="gap:8px;flex-wrap:wrap" id="eyecols"></div>
 </div>
@@ -353,7 +369,7 @@ const CATC={code:"#7fe6ff",video:"#ff5a46",social:"#ff69b4",chat:"#a99cff",music
 const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const dur=m=>m<60?m+"m":Math.floor(m/60)+"h "+String(m%60).padStart(2,"0")+"m";
 function toast(t){const e=$("#toast");e.textContent=t;e.classList.add("show");clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove("show"),1600)}
-async function api(m,u,b){const r=await fetch(u,{method:m,headers:{"Content-Type":"application/json"},body:b?JSON.stringify(b):undefined});const j=await r.json();if(j.ok===false){toast(j.err||"error");return}S=j;render();return j}
+let SEQ=0;async function api(m,u,b){SEQ++;const r=await fetch(u,{method:m,headers:{"Content-Type":"application/json"},body:b?JSON.stringify(b):undefined});const j=await r.json();if(j.ok===false){toast(j.err||"error");return}S=j;render();return j}
 function win(c){window.ipc&&window.ipc.postMessage(c)}
 document.addEventListener("mousedown",e=>{if(e.button===0&&e.target.closest("#tbar")&&!e.target.closest("button"))win("drag")});
 document.addEventListener("dblclick",e=>{if(e.target.closest("#tbar")&&!e.target.closest("button"))win("max")});
@@ -372,7 +388,8 @@ function tomorrow(id){const d=new Date(Date.now()+864e5);api("POST","/api/tasks/
 function rk(){const k=$("#rkind").value;$("#rtime").style.display=k==="every"?"none":"";$("#revery").style.display=k==="every"?"":"none"}
 function addRem(){const t=$("#rtext").value.trim();if(!t)return;const k=$("#rkind").value;api("POST","/api/reminders",{text:t,kind:k,time:$("#rtime").value||null,every_min:+$("#revery").value}).then(j=>{if(j){$("#rtext").value="";toast("reminder set")}})}
 function addHabit(){const n=$("#hname").value.trim();if(!n)return;api("POST","/api/habits",{name:n,time:$("#htime").value||null}).then(()=>{$("#hname").value=""})}
-function lockToggle(){api("POST","/api/locked",{on:!(S&&S.live.locked)}).then(()=>toast(S&&S.live.locked?"Locked in. Let's go.":"Unlocked"))}
+// No "on": the server flips its own current state (a stale page can't turn it back on).
+function lockToggle(){api("POST","/api/locked",{}).then(()=>toast(S&&S.live.locked?"Locked in. Let's go.":"Unlocked"))}
 function focus(m){api("POST","/api/focus",{minutes:m}).then(()=>toast(m?`focus ${m} min`:"focus off"))}
 function claudeMute(n){const mu=S.prefs.claude_muted||[];pref({claude_muted:mu.includes(n)?mu.filter(x=>x!==n):[...mu,n]})}
 function pref(p){api("POST","/api/prefs",p).then(()=>toast("saved"))}
@@ -418,13 +435,16 @@ const hb=S.stats.code_by_hour||[],hm=Math.max(1,...hb);$("#hours").innerHTML=hb.
 $("#hourhint").textContent="00:00 → 23:00 · gold = your best hours";$("#donecount").textContent=S.stats.tasks_done||0;
 $("#petinfo").textContent=L.pet_online?"connected":"offline - is the hotspot on?";
 document.querySelectorAll(".switch[data-pref]").forEach(s=>s.classList.toggle("on",!!P[s.dataset.pref]));
+$("#locksw2").classList.toggle("on",!!L.locked);$("#lockbtn").textContent=L.locked?"\u{1F513} Unlock":"\u{1F512} Lock in";
+if(document.activeElement!==$("#vol")){const v=P.volume??100;$("#vol").value=v;$("#volv").textContent=v}
+{const f=L.focus_left_s||0;$("#focusoff").style.display=f?"":"none";$("#focusleft").textContent=f?`${Math.ceil(f/60)} min left`:""}
+document.querySelectorAll("#facesize button").forEach(b=>b.classList.toggle("on",b.dataset.z===(P.face_size||"big")));
 {const seen=[...new Set([...(L.claude_seen||[]),...(P.claude_muted||[])])];const mu=P.claude_muted||[];
  const ce=$("#claudelist");if(ce&&!ce.contains(document.activeElement))ce.innerHTML=seen.length?seen.map(n=>`<div class="item"><div class="t"><b>${esc(n)}</b><span>${mu.includes(n)?"muted":"alerts on"}</span></div><div class="switch ${mu.includes(n)?"":"on"}" onclick='claudeMute(${JSON.stringify(n).replace(/'/g,"&#39;")})'></div></div>`).join(""):'<div class="empty">No Claude Code terminals seen yet. They show up here the first time one pings Bell.</div>'}
 document.querySelectorAll("#persona .pcard").forEach(b=>b.classList.toggle("on",b.dataset.k===P.personality));
 if(document.activeElement!==$("#sname"))$("#sname").value=P.name;$("#sstart").value=P.day_start;$("#send").value=P.day_end}
-fetch("/pet/api/settings").then(r=>r.json()).catch(()=>null);
 $("#petlink").href="#";$("#petlink").onclick=async e=>{e.preventDefault();try{const j=await (await fetch("/api/pet-url")).json();window.open(j.url+"/","_blank")}catch(_){toast("pet offline")}};
-async function poll(){try{S=await (await fetch("/api/state")).json();render()}catch(e){}}poll();setInterval(poll,2000);
+async function poll(){const q=SEQ;try{const j=await (await fetch("/api/state")).json();if(q===SEQ){S=j;render()}}catch(e){}}poll();setInterval(poll,2000);
 
 // ---- Ask Bell ----
 let CHAT=[];let aiReady=false;
@@ -433,6 +453,8 @@ const ANIMS=["rainbow","starry","glitch","cry","laugh","wink","nod","shake","diz
 function faceUi(){const P=S&&S.prefs;if(!P)return;
  // New persona = fresh chat, so the old character's lines don't leak into the new one.
  if(window._lastP!==P.personality){if(window._lastP!==undefined){CHAT.length=0}window._lastP=P.personality;dlgLoad()}document.querySelectorAll("#facestyle button").forEach(b=>b.classList.toggle("on",b.dataset.f===(P.face_style||"character")))}
+async function faceSize(z){await api("POST","/api/prefs",{face_size:z});document.querySelectorAll("#facesize button").forEach(b=>b.classList.toggle("on",b.dataset.z===z));toast("robot face: "+z)}
+function volSet(v,save){$("#volv").textContent=v;$("#volic").innerHTML=v==0?"&#128263;":v<50?"&#128264;":"&#128266;";if(save)api("POST","/api/prefs",{volume:+v}).then(()=>api2("/api/test-sound"))}
 async function faceStyle(f){await api("POST","/api/prefs",{face_style:f});faceUi();toast({classic:"vanilla eyes",themed:"themed eyes",character:"character face"}[f])}
 async function eyeCol(t){try{const r=await fetch("/pet/api/settings",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({theme:t})});const j=await r.json();toast(j.ok===false?"pet offline":"eyes: "+t)}catch(e){toast("pet offline")}}
 async function petAnim(n){try{const r=await fetch("/pet/api/anim",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({name:n})});const j=await r.json();toast(j.ok===false?(j.err||"pet offline"):n)}catch(e){toast("pet offline")}}
