@@ -188,6 +188,7 @@ fn state_json(sh: &Shared) -> Value {
         "reminders": sh.store.reminders,
         "habits": habits,
         "notes": sh.store.notes,
+        "memories": sh.store.memories,
         "plan": plan,
         "stats": { "per_cat": day.per_cat, "tasks_done": day.tasks_done, "code_by_hour": day.code_by_hour },
         "live": {
@@ -432,6 +433,10 @@ fn handle(mut req: Request, shared: &SharedRef, tx: &Sender<AppEvent>, proxy: &u
             (Method::Delete, p) if p.starts_with("/api/notes/") => {
                 let id = id_from(p, "/api/notes/").ok_or("bad id")?;
                 sh.store.notes.retain(|n| n.id != id);
+            }
+            (Method::Delete, p) if p.starts_with("/api/memories/") => {
+                let id = id_from(p, "/api/memories/").ok_or("bad id")?;
+                sh.store.memories.retain(|f| f.id != id);
             }
             (Method::Post, "/api/habits") => {
                 let name = body["name"].as_str().unwrap_or("").trim().to_string();

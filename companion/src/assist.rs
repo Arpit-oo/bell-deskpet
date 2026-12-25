@@ -40,6 +40,21 @@ pub enum Act {
     TimeLeft,
     /// Virtual key: play/pause, next, previous
     Media(u16),
+    /// Song / video search: words, on YouTube (else Spotify)
+    Play(String, bool),
+    /// place ("" = your city), tomorrow
+    Weather(String, bool),
+    News(Option<String>),
+    /// Look it up online, answer in a sentence or two.
+    Search(String),
+    City(String),
+    Remember(String),
+    /// Everything it knows about you.
+    Recall,
+    /// A question a remembered fact may answer.
+    Ask(String),
+    Forget(String),
+    ForgetAll,
 }
 
 /// One step of a message: ours, or a task / reminder command.
@@ -280,6 +295,98 @@ fn parse_media(c: &str) -> Option<Act> {
     (c == "play" || c == "pause" || song("play") || song("pause") || song("resume") || song("stop")).then_some(Act::Media(PLAY))
 }
 
+const REMEMBER: &[&str] = &["remember that ", "remember this ", "don't forget that ", "dont forget that ", "keep in mind that ", "keep in mind ", "remember "];
+
+fn parse_memory(c: &str) -> Option<Act> {
+    if ["what do you remember", "what do you know about me", "what have i told you", "what did i tell you to remember", "what are you remembering"].iter().any(|p| c.starts_with(p)) {
+        return Some(Act::Recall);
+    }
+    if ["forget everything", "forget everything about me", "forget all of it", "clear your memory", "erase your memory", "wipe your memory"].contains(&c) {
+        return Some(Act::ForgetAll);
+    }
+    for p in ["forget that ", "forget about ", "forget what i said about "] {
+        if let Some(r) = c.strip_prefix(p) {
+            return (!["it", "that", "this"].contains(&r)).then(|| Act::Forget(r.to_string()));
+        }
+    }
+    for p in ["my city is ", "i live in "] {
+        if let Some(r) = c.strip_prefix(p) {
+            return (r.split_whitespace().count() <= 4).then(|| Act::City(r.to_string()));
+        }
+    }
+    for p in REMEMBER {
+        if let Some(r) = c.strip_prefix(p) {
+            // "remember to buy milk" is a to-do, "remember when..." is small talk.
+            let small = ["to ", "when ", "me", "the time ", "how "].iter().any(|x| r.starts_with(x));
+            return (!small && r.split_whitespace().count() >= 2).then(|| Act::Remember(r.to_string()));
+        }
+    }
+    ["where did i ", "where do i ", "where is my ", "where's my ", "where are my ", "when is my ", "when's my ", "what is my ", "what's my ",
+     "whats my ", "who is my ", "who's my ", "what are my ", "what did i tell you about "]
+        .iter()
+        .any(|p| c.starts_with(p))
+        .then(|| Act::Ask(c.to_string()))
+}
+
+fn parse_web(c: &str, w: &[&str]) -> Option<Act> {
+    if w.len() > 25 || w.contains(&"remind") || w.contains(&"task") {
+        return None;
+    }
+    // Weather
+    let rain = ["will it rain", "is it going to rain", "is it raining", "do i need an umbrella", "how hot is it", "how cold is it", "how warm is it", "what's the temperature", "what is the temperature"]
+        .iter()
+        .any(|p| c.starts_with(p));
+    let first = *w.first()?;
+    let weather = (c.contains("weather") || w.contains(&"forecast"))
+        && (matches!(first, "what" | "what's" | "whats" | "how" | "how's" | "hows" | "weather" | "tell" | "check" | "give" | "show" | "the" | "is") || c.ends_with("weather") && w.len() <= 3);
+    if rain || weather {
+        let mut place = String::new();
+        if let Some((_, p)) = c.rsplit_once(" in ") {
+            let p = [" right now", " today", " tomorrow", " now", " tonight", " like"].iter().fold(p, |p, s| p.strip_suffix(s).unwrap_or(p)).trim();
+            if (1..=4).contains(&p.split_whitespace().count()) && !p.starts_with("the ") && !p.contains("minute") && !p.contains("hour") {
+                place = p.to_string();
+            }
+        }
+        return Some(Act::Weather(place, w.contains(&"tomorrow")));
+    }
+    // News
+    if ["news", "the news", "headlines", "the headlines", "what's the news", "whats the news", "what is the news", "what's in the news", "tell me the news", "read the news",
+        "read me the news", "any news", "what's happening in the world", "top stories", "latest news", "today's news", "what's the latest news", "give me the news", "give me the headlines", "what are the headlines"]
+        .contains(&c.trim_end_matches(" today"))
+    {
+        return Some(Act::News(None));
+    }
+    for p in ["news about ", "news on ", "any news about ", "any news on ", "what's the news on ", "what's the news about ", "what's the latest on ", "latest news on ", "latest news about ", "headlines about "] {
+        if let Some(r) = c.strip_prefix(p) {
+            return Some(Act::News(Some(r.to_string())));
+        }
+    }
+    // Songs and videos
+    if let Some(r) = c.strip_prefix("play ").or_else(|| c.strip_prefix("search for ")).or_else(|| c.strip_prefix("search ")) {
+        for (tail, yt) in [(" on youtube", true), (" in youtube", true), (" on spotify", false), (" in spotify", false)] {
+            if let Some(q) = r.strip_suffix(tail) {
+                return Some(Act::Play(q.to_string(), yt));
+            }
+        }
+        if c.starts_with("play ") {
+            let q = ["the song ", "song ", "some "].iter().fold(r, |r, p| r.strip_prefix(p).unwrap_or(r));
+            return (w.len() <= 10 && !["with", "it", "that", "again", "a game", "games", "chess", "dead"].iter().any(|x| q == *x || q.starts_with("with "))).then(|| Act::Play(q.to_string(), false));
+        }
+    }
+    for p in ["search the web for ", "search online for ", "search google for ", "search for ", "search up ", "search ", "look up ", "google "] {
+        if let Some(r) = c.strip_prefix(p) {
+            return (r.len() >= 2 && !["my ", "it", "that", "this"].iter().any(|x| r == *x || x.ends_with(' ') && r.starts_with(x))).then(|| Act::Search(r.to_string()));
+        }
+    }
+    for p in ["who is ", "who's ", "who was "] {
+        if let Some(r) = c.strip_prefix(p) {
+            let me = ["my ", "your ", "the best", "there", "this", "that", "he", "she", "it", "calling", "talking"].iter().any(|x| r == *x || r.starts_with(&format!("{} ", x.trim())));
+            return (!me && w.len() <= 10).then(|| Act::Search(c.to_string()));
+        }
+    }
+    None
+}
+
 /// One clause, already normalised and stripped of "please" / "can you" / "hey bell".
 fn parse_clause(c: &str) -> Option<Act> {
     let c = c.replace('-', " ");
@@ -316,7 +423,7 @@ fn parse_clause(c: &str) -> Option<Act> {
     {
         return Some(Act::Status);
     }
-    if let Some(a) = parse_timer(c, &w).or_else(|| parse_levels(c, &w)).or_else(|| parse_media(c)) {
+    if let Some(a) = parse_timer(c, &w).or_else(|| parse_levels(c, &w)).or_else(|| parse_media(c)).or_else(|| parse_web(c, &w)) {
         return Some(a);
     }
     for (p, open) in [("open up ", true), ("open ", true), ("launch ", true), ("close ", false), ("quit ", false), ("exit ", false)] {
@@ -341,7 +448,12 @@ fn split_first(s: &str) -> Vec<(&str, &str)> {
 }
 
 fn steps(s: &str, now: &Now, depth: u8) -> Option<Vec<Step>> {
-    if let Some(a) = parse_clause(commands::strip_fillers(s)) {
+    let c = commands::strip_fillers(s);
+    // A fact may hold anything ("remember that I like tea and coffee"): never split it.
+    if REMEMBER.iter().any(|p| c.starts_with(p)) {
+        return parse_memory(c).map(|a| vec![Step::Act(a)]);
+    }
+    if let Some(a) = parse_clause(c) {
         return Some(vec![Step::Act(a)]);
     }
     if depth > 0 {
@@ -363,7 +475,8 @@ pub fn parse(text: &str, now: &Now) -> Option<Vec<Step>> {
         return None;
     }
     let s = commands::normalize(text);
-    let v = steps(&s, now, 4)?;
+    // Lists and habits first ("what are my habits"), then "what's my ..." from memory.
+    let v = steps(&s, now, 4).or_else(|| parse_memory(commands::strip_fillers(&s)).map(|a| vec![Step::Act(a)]))?;
     v.iter().any(|x| matches!(x, Step::Act(_))).then_some(v)
 }
 
@@ -393,8 +506,108 @@ fn flavour(persona: &str, s: &str) -> String {
     }
 }
 
+/// (your city, internet allowed)
+fn web_prefs(shared: &SharedRef) -> Result<String, String> {
+    let (city, web) = shared.lock().map(|s| (s.store.prefs.city.clone(), s.store.prefs.web)).unwrap_or_default();
+    if web { Ok(city) } else { Err("Internet look-ups are switched off in my settings.".into()) }
+}
+
+fn cap(s: &str) -> String {
+    let mut c = s.chars();
+    c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default()
+}
+
+/// "level 3." ends with one full stop however it was typed.
+fn stop(s: &str) -> String {
+    format!("{}.", s.trim_end_matches(['.', '!', ' ']))
+}
+
 fn run_one(shared: &SharedRef, act: &Act, sure: bool) -> Result<String, String> {
     Ok(match act {
+        Act::Play(q, yt) => {
+            if *yt {
+                pc::shell_open(&format!("https://www.youtube.com/results?search_query={}", crate::web::encode(q)))?;
+                format!("Here's {q} on YouTube")
+            } else {
+                pc::shell_open(&format!("spotify:search:{}", crate::web::encode(q)))?;
+                format!("Here's {q} on Spotify, press play")
+            }
+        }
+        Act::Weather(place, tomorrow) => {
+            let city = web_prefs(shared)?;
+            let place = if place.is_empty() { city } else { place.clone() };
+            if place.is_empty() {
+                return Err("Which city? Say, my city is, and the name.".into());
+            }
+            return crate::web::weather(&place, *tomorrow).and_then(Err);
+        }
+        Act::News(topic) => {
+            web_prefs(shared)?;
+            return crate::web::news(topic.as_deref()).and_then(Err);
+        }
+        Act::Search(q) => {
+            web_prefs(shared)?;
+            let found = crate::web::search(q)?;
+            return Err(crate::ai::answer_from(shared, q, &found));
+        }
+        Act::City(c) => {
+            let mut sh = shared.lock().map_err(|_| "I'm busy, try again.")?;
+            let name = c.split(' ').map(cap).collect::<Vec<_>>().join(" ");
+            sh.store.prefs.city = name.clone();
+            sh.store.save();
+            format!("Got it, {name}")
+        }
+        Act::Remember(t) => {
+            if crate::memory::is_secret(t) {
+                return Err("I don't keep passwords, codes or card numbers. Use a password manager for that.".into());
+            }
+            let mut sh = shared.lock().map_err(|_| "I'm busy, try again.")?;
+            crate::memory::add(&mut sh.store, t.trim_end_matches(['.', '!']));
+            sh.store.save();
+            "I'll remember that".into()
+        }
+        Act::Recall => {
+            let sh = shared.lock().map_err(|_| "I'm busy, try again.")?;
+            let l: Vec<String> = sh.store.memories.iter().rev().take(6).map(|f| stop(&cap(&crate::memory::as_you(&f.text)))).collect();
+            return Err(if l.is_empty() { "Nothing yet. Say, remember that, and tell me something.".into() } else { l.join(" ") });
+        }
+        Act::Ask(q) => {
+            let sh = shared.lock().map_err(|_| "I'm busy, try again.")?;
+            if let Some(f) = crate::memory::find(&sh.store.memories, q) {
+                return Err(stop(&cap(&crate::memory::as_you(&f.text))));
+            }
+            // "" = let the brain answer: it's about something Bell can see (a task, the plan, the time...).
+            let known = sh.store.tasks.iter().map(|t| &t.title).chain(sh.store.reminders.iter().map(|r| &r.text)).any(|t| crate::memory::related(q, t));
+            let visible = ["name", "task", "plan", "next", "day", "time", "schedule", "song", "music", "focus", "playing", "priority", "streak", "doing", "working"];
+            if known || q.split_whitespace().any(|w| visible.contains(&w)) {
+                return Err(String::new());
+            }
+            // Otherwise the model would make something up.
+            return Err("You haven't told me that yet. Say, remember that, and I'll keep it.".into());
+        }
+        Act::Forget(q) => {
+            let mut sh = shared.lock().map_err(|_| "I'm busy, try again.")?;
+            let Some((id, text)) = crate::memory::find(&sh.store.memories, q).map(|f| (f.id, f.text.clone())) else {
+                return Err("I don't have anything like that.".into());
+            };
+            sh.store.memories.retain(|f| f.id != id);
+            sh.store.save();
+            format!("Forgotten: {}", crate::memory::as_you(&text))
+        }
+        Act::ForgetAll if !sure => {
+            let n = shared.lock().map(|s| s.store.memories.len()).unwrap_or(0);
+            if n == 0 {
+                return Err("There's nothing to forget.".into());
+            }
+            let what = if n == 1 { "the one thing".to_string() } else { format!("all {n} things") };
+            return Err(ask(act.clone(), format!("Forget {what} you told me? Yes or no.")));
+        }
+        Act::ForgetAll => {
+            let mut sh = shared.lock().map_err(|_| "I'm busy, try again.")?;
+            sh.store.memories.clear();
+            sh.store.save();
+            "All forgotten".into()
+        }
         Act::Open(q) => format!("Opening {}", pc::open(q)?),
         Act::Close(q) => {
             let (name, n) = pc::count_windows(q);
@@ -479,7 +692,21 @@ pub fn handle(shared: &SharedRef, tx: &Sender<AppEvent>, text: &str, now: &Now) 
             None => {} // changed the subject: the question is dropped
         }
     }
-    let steps = parse(text, now)?;
+    let mut steps = parse(text, now)?;
+    match steps.as_mut_slice() {
+        // Keep the capitals of names: the command is parsed in lower case, the fact is the message's tail.
+        [Step::Act(Act::Remember(t))] => {
+            let n = t.split_whitespace().count();
+            let orig: Vec<&str> = text.split_whitespace().collect();
+            let tail = orig[orig.len().saturating_sub(n)..].join(" ");
+            if tail.to_lowercase() == *t || tail.to_lowercase().trim_end_matches(['.', '!', '?']) == t.as_str() {
+                *t = tail;
+            }
+        }
+        // Nothing remembered about it: a question for the brain.
+        [Step::Act(a @ Act::Ask(_))] => return run_one(shared, a, false).err().filter(|s| !s.is_empty()),
+        _ => {}
+    }
     crate::log(&format!("assist: \"{text}\" -> {steps:?}"));
     let said: Vec<String> = steps
         .iter()
@@ -560,6 +787,26 @@ mod tests {
         let v = parse("volume 30, then open youtube and remind me to stretch at 6 pm", &now()).unwrap();
         assert_eq!(v.len(), 3);
         assert!(matches!(v[2], Step::Cmds(_)));
+    }
+
+    #[test]
+    fn web_and_memory() {
+        assert_eq!(one("What's the weather?"), Some(Act::Weather("".into(), false)));
+        assert_eq!(one("what's the weather like in New Delhi tomorrow"), Some(Act::Weather("new delhi".into(), true)));
+        assert_eq!(one("will it rain tomorrow"), Some(Act::Weather("".into(), true)));
+        assert_eq!(one("what's the news"), Some(Act::News(None)));
+        assert_eq!(one("any news about cricket"), Some(Act::News(Some("cricket".into()))));
+        assert_eq!(one("play lo-fi beats on youtube"), Some(Act::Play("lo fi beats".into(), true)));
+        assert_eq!(one("play some arijit singh"), Some(Act::Play("arijit singh".into(), false)));
+        assert_eq!(one("look up the height of mount everest"), Some(Act::Search("the height of mount everest".into())));
+        assert_eq!(one("who is Alan Turing?"), Some(Act::Search("who is alan turing".into())));
+        assert_eq!(one("remember that I like tea and open windows"), Some(Act::Remember("i like tea and open windows".into())));
+        assert_eq!(one("where did I park?"), Some(Act::Ask("where did i park".into())));
+        assert_eq!(one("my city is Pune"), Some(Act::City("pune".into())));
+        assert_eq!(one("forget everything"), Some(Act::ForgetAll));
+        assert!(parse("remember to buy milk", &now()).is_none());
+        assert!(parse("what are my habits", &now()).is_none());
+        assert!(parse("what's on my list", &now()).is_none());
     }
 
     #[test]

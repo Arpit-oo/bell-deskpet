@@ -9,6 +9,8 @@ Back to [[00 Home]] · Newest first. Add a line for every choice someone might l
 
 | Date | Decision | Why |
 |---|---|---|
+| 2026-12-26 | "Where did I park?" is answered from memory in code; unknown = "you haven't told me" | The 1.5b invented an answer ("in the garage") |
+| 2026-12-26 | Web text is summarised in a call with no tools | A web page must not be able to make Bell open or close things |
 | 2026-12-26 | Laptop control ported in idea from Ultron / OpenUltron, written fresh in Rust; parsed on the CPU | Arpit wants to talk to Bell without the robot; the small local model is unreliable for actions |
 | 2026-12-26 | App server refuses requests from other websites (Origin + Host check) | Bell can now open apps and shut down; any open web page could have called localhost |
 | 2026-12-26 | Close = WM_CLOSE, never kill; power commands need "yes" | No lost work from a misheard sentence |
