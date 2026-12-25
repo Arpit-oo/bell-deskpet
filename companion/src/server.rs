@@ -40,6 +40,7 @@ impl Live {
     /// Starts app focus for `mins` (0 = stop). Stopping also stops a robot pomodoro,
     /// otherwise its next phase would switch focus back on by itself.
     pub fn set_focus(&mut self, mins: u64) {
+        crate::timers::stop_pomodoro();
         if mins == 0 && self.focus_kind == "pomodoro" {
             crate::device::post_async("/api/pomodoro", json!({ "action": "stop" }));
         }
@@ -70,6 +71,8 @@ pub enum AppEvent {
     TaskDone(String),
     Claude { state: String, project: String },
     Say(String),
+    /// A laptop timer / pomodoro phase ended.
+    Alarm(String),
     /// Bell's answer to a spoken command: bubble + robot, voice handled by the caller.
     Reply(String),
     FocusStarted(u32),
@@ -91,6 +94,10 @@ pub fn start(shared: SharedRef, tx: Sender<AppEvent>, pet_host: String) {
     let proxy = ureq::AgentBuilder::new().timeout(Duration::from_secs(4)).build();
     std::thread::spawn(move || {
         for req in server.incoming_requests() {
+            if !local_request(&req) {
+                let _ = req.respond(json_resp(json!({ "ok": false, "err": "forbidden" }), 403));
+                continue;
+            }
             if req.url().starts_with("/api/media") {
                 // Uploads + ffmpeg take seconds: own thread.
                 std::thread::spawn(move || crate::robot_media::handle(req));
@@ -105,6 +112,18 @@ pub fn start(shared: SharedRef, tx: Sender<AppEvent>, pet_host: String) {
             handle(req, &shared, &tx, &proxy, &pet_host);
         }
     });
+}
+
+/// Any website open in a browser can send requests to localhost, and Bell can open apps and shut
+/// the laptop down. So: only our own page, or programs that aren't browsers (no Origin header).
+fn local_request(req: &Request) -> bool {
+    let get = |n: &'static str| req.headers().iter().find(|h| h.field.equiv(n)).map(|h| h.value.as_str().to_string());
+    allowed(get("Host").as_deref(), get("Origin").as_deref())
+}
+
+fn allowed(host: Option<&str>, origin: Option<&str>) -> bool {
+    let ours = |h: &str| h == format!("localhost:{PORT}") || h == format!("127.0.0.1:{PORT}");
+    host.is_some_and(ours) && origin.is_none_or(|o| o.strip_prefix("http://").is_some_and(ours))
 }
 
 fn json_resp(v: Value, code: u16) -> Response<std::io::Cursor<Vec<u8>>> {
@@ -177,6 +196,7 @@ fn state_json(sh: &Shared) -> Value {
             "pet_online": sh.live.pet_online, "focus_left_s": focus_left,
             "locked_s": if sh.live.locked_since > 0 { unix_now().saturating_sub(sh.live.locked_since) } else { 0 }, "locked": sh.live.locked_since > 0,
             "claude_seen": sh.live.claude_seen,
+            "timers": crate::timers::snapshot(),
         },
     })
 }
@@ -257,6 +277,15 @@ fn handle(mut req: Request, shared: &SharedRef, tx: &Sender<AppEvent>, proxy: &u
         let target = format!("{base}/{rest}");
         let res = if method == Method::Post {
             let body = body_json(&mut req);
+            // No robot: timers run on the laptop.
+            if let Some(r) = crate::timers::route(shared, &format!("/{rest}"), &body) {
+                let v = match r {
+                    Ok(m) => json!({ "ok": true, "result": m }),
+                    Err(e) => json!({ "ok": false, "err": e }),
+                };
+                let _ = req.respond(json_resp(v, 200));
+                return;
+            }
             proxy.post(&target).send_json(body)
         } else {
             proxy.get(&target).call()
@@ -517,6 +546,16 @@ fn handle(mut req: Request, shared: &SharedRef, tx: &Sender<AppEvent>, proxy: &u
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn other_websites_are_refused() {
+        assert!(allowed(Some("localhost:7777"), None));
+        assert!(allowed(Some("127.0.0.1:7777"), Some("http://localhost:7777")));
+        assert!(!allowed(Some("localhost:7777"), Some("https://evil.example")));
+        assert!(!allowed(Some("localhost:7777"), Some("null")));
+        assert!(!allowed(Some("evil.example:7777"), None)); // DNS rebinding
+        assert!(!allowed(None, None));
+    }
 
     #[test]
     fn quick_add_parses_tokens() {

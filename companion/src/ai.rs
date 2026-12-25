@@ -214,7 +214,7 @@ fn pet_post(path: &str, body: Value) -> Result<Value, String> {
     agent(5).post(&format!("{base}{path}")).send_json(body).map_err(|e| e.to_string())?.into_json().map_err(|e| e.to_string())
 }
 
-fn media_key(vk: u16) {
+pub(crate) fn media_key(vk: u16) {
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::{keybd_event, KEYEVENTF_KEYUP};
     unsafe {
         keybd_event(vk as u8, 0, 0, 0);
@@ -321,18 +321,15 @@ fn run_tool(shared: &SharedRef, tx: &Sender<AppEvent>, name: &str, a: &Value) ->
             if action == "start" && secs == 0 {
                 return Err("how long?".into());
             }
-            pet_post("/api/timer", json!({ "action": action, "seconds": secs }))?;
-            Ok(format!("timer {action}"))
+            crate::assist::timer_cmd(shared, "/api/timer", action, secs)
         }
         "stopwatch" => {
             let action = a["action"].as_str().unwrap_or("start");
-            pet_post("/api/stopwatch", json!({ "action": action }))?;
-            Ok(format!("stopwatch {action}"))
+            crate::assist::timer_cmd(shared, "/api/stopwatch", action, 0)
         }
         "pomodoro" => {
             let action = a["action"].as_str().unwrap_or("start");
-            pet_post("/api/pomodoro", json!({ "action": action }))?;
-            Ok(format!("pomodoro {action}"))
+            crate::assist::timer_cmd(shared, "/api/pomodoro", action, 0)
         }
         "music" => {
             match a["action"].as_str().unwrap_or("play_pause") {
@@ -384,6 +381,10 @@ pub fn chat(shared: &SharedRef, tx: &Sender<AppEvent>, history: &[Value]) -> Res
     // Task / reminder / list commands: parsed on the CPU, no model, always work.
     let lt = win::local_now();
     let now = crate::commands::Now { date: lt.date(), hour: lt.hour, minute: lt.minute };
+    // Apps, volume, timers, power... (also mixed with tasks: "open spotify and remind me...").
+    if let Some(line) = crate::assist::handle(shared, tx, last_user, &now) {
+        return Ok((line, vec!["assistant".into()]));
+    }
     if let Some(cmds) = crate::commands::parse(last_user, &now) {
         let line = crate::commands::run(shared, tx, &cmds, &now);
         crate::log(&format!("commands: \"{last_user}\" -> {cmds:?}"));

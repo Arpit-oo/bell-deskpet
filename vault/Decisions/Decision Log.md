@@ -1,6 +1,6 @@
 ---
 tags: [decisions]
-updated: 2026-12-12
+updated: 2026-12-26
 ---
 
 # Decision Log
@@ -9,6 +9,9 @@ Back to [[00 Home]] · Newest first. Add a line for every choice someone might l
 
 | Date | Decision | Why |
 |---|---|---|
+| 2026-12-26 | Laptop control ported in idea from Ultron / OpenUltron, written fresh in Rust; parsed on the CPU | Arpit wants to talk to Bell without the robot; the small local model is unreliable for actions |
+| 2026-12-26 | App server refuses requests from other websites (Origin + Host check) | Bell can now open apps and shut down; any open web page could have called localhost |
+| 2026-12-26 | Close = WM_CLOSE, never kill; power commands need "yes" | No lost work from a misheard sentence |
 | 2026-12-12 | Time said in words + hour-aware line in greeting / back / late night; "what time is it" is a CPU command | Arpit: "it's quarter to 4, most are asleep, you're awake" |
 | 2026-12-12 | Single writers `Live::set_focus` / `set_locked`; held reminders during Locked In; removed robot `/api/art` + `/api/config` | Sync-bug pass + code reduction |
 | 2026-12-12 | Robot portraits default to "big" (fit canvas height); Mute all + volume in the sidebar; exe icon via build.rs; adaptive notch frame rate | Arpit: faces too small, couldn't find mute, default exe icon, optimise |

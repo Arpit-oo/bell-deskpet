@@ -617,10 +617,6 @@ fn gesture(name: &str) {
     crate::device::post_async("/api/anim", json!({ "name": name }));
 }
 
-fn robot(path: &str, body: serde_json::Value) {
-    crate::device::post_async(path, body);
-}
-
 /// If `text` is an instant command, carries it out and returns the persona's line to say.
 pub fn quick(shared: &SharedRef, _tx: &Sender<AppEvent>, text: &str) -> Option<String> {
     let t = norm(text);
@@ -650,7 +646,8 @@ pub fn quick(shared: &SharedRef, _tx: &Sender<AppEvent>, text: &str) -> Option<S
     }
     if has_any(&t, &["roll out", "rollout", "let's roll", "lets roll", "mission start", "start the mission", "begin the mission", "move out",
                      "plus ultra", "go beyond"]) {
-        robot("/api/pomodoro", json!({ "action": "start" })); // its pomo_start event turns focus on
+        // Robot (its pomo_start event turns focus on), or the laptop's own pomodoro without one.
+        let _ = crate::assist::timer_cmd(shared, "/api/pomodoro", "start", 0);
         gesture("nod");
         return Some(fill(pick(p.roll_out)));
     }

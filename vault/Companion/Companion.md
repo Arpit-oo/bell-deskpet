@@ -1,6 +1,6 @@
 ---
 tags: [companion, rust]
-updated: 2026-12-07
+updated: 2026-12-26
 ---
 
 # Companion (bell.exe)
@@ -19,6 +19,9 @@ Back to [[00 Home]] · Code: `companion/` · Rust, no Electron, ~50 MB idle
 | `app.html` | The whole web UI (single file, embedded): Today, Tasks, Ask Bell, Notes, Pet, Settings, Personality |
 | `ai.rs` | Ollama chat + tools, persona prompt, bulk task import, day plan, inbox watcher. See [[AI Brain and Persona]] |
 | `commands.rs` | Task / reminder / habit / list commands parsed on the CPU, persona-aware replies (Hindi for Modi) |
+| `assist.rs` | Assistant commands without the LLM: apps, volume, brightness, timers, media keys, lock, power, status. Mixed sentences with task commands. Risky ones wait for a spoken "yes" (30 s) |
+| `pc.rs` | The Windows side of `assist.rs`: Start menu app list, WM_CLOSE, volume (COM), brightness (WMI), power, CPU / RAM / battery |
+| `timers.rs` | Timer, stopwatch, pomodoro on the laptop when the robot is offline (`route`), else the robot does them |
 | `prime.rs` | Instant commands (roll out, motivate, speech, stand down), one line pack per persona (Prime, All Might) |
 | `wake.rs` | Always-on "Hey Bell", Alt+Space push-to-talk, follow-ups. See [[Talking to Bell]] |
 | `voice.rs` | Speech-to-text (whisper) and voice out (RVC → Kokoro → Piper), `speak_with` sync. See [[Voice/Integration with Bell|Voice Integration]] |
