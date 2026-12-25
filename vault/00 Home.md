@@ -1,6 +1,6 @@
 ---
 tags: [moc]
-updated: 2026-12-02
+updated: 2026-12-26
 ---
 
 # Bell: Project Vault
@@ -25,7 +25,7 @@ Repo: `C:\code\bell` (GitHub `Arpit-oo/bell-deskpet`) · Owner: Arpit
 
 - Planner/app: `http://localhost:7777` · Robot: `http://192.168.137.x` (hotspot) · Voice server: `:8180` · Kokoro: `:8179` · Whisper: `:8178` · Ollama: `:11434`
 - Data: `%APPDATA%\deskpet\data.json` · Log: `%TEMP%\deskpet-companion.log`
-- Current persona: **Modi** · Current voice: **`rvc:modi`** (All Might, Prime available) · Brain: qwen2.5:1.5b + `commands.rs` · Talk: **hold Alt+Space** or "Hey Bell"
+- Current persona: **Modi** · Current voice: **`rvc:modi`** (All Might, Prime available) · Brain: qwen2.5:3b (local; cloud optional) + `commands.rs` + `assist.rs` · Talk: **hold Alt+Space** or "Hey Bell", or "let's talk"
 
 ## For Claude (next session)
 

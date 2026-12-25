@@ -1,13 +1,26 @@
 ---
 tags: [companion, ai, persona]
-updated: 2026-12-12
+updated: 2026-12-26
 ---
 
 # AI Brain and Persona
 
 Back to [[Companion]] · Code: `companion/src/ai.rs`, `prime.rs`, `hype.rs`
 
-## Brain
+## Brain switch (2026-12-26, `brain.rs`)
+
+- **Local (default):** best installed of `qwen2.5:3b`, `1.5b`, `7b`, or the model picked in Personality → Brain (`prefs.brain_model`).
+  Measured: 3b chose the right tool 5/5 vs 3/5 for the 1.5b, still ~0.5 s a reply.
+- **Cloud (optional):** any OpenAI-compatible service (`prefs.cloud_base`, `cloud_model`). Sends the chat, current app and song, plus the tasks and facts that fit the message.
+  Mic audio and the voice stay local. Key: `%APPDATA%\deskpet\cloud.key`, DPAPI, tied to that address, https only. Any failure → the local model answers. Pasted lists are always local.
+- **Tools per message:** the local model is only offered tools the message talks about (`wanted`). With all of them it promised things without doing them.
+- **Actions are confirmed in code**, not by the model. "I'll add that for you" with no tool call → pushed once, then Bell says it didn't manage it (`promises`).
+- **No closing, power or forgetting** through the model. After a web search it gets no tools at all.
+- **Context is trimmed** to the message: open tasks and remembered facts only when related. Shown always, the 3b dragged them into every reply.
+- Swearing in a reply → a line from the persona's pack instead (`is_foul`; the 3b swore in the Modi persona).
+- Reply length: `prefs.talk_len` normal = up to 4 sentences / 420 characters, short = 2 / 170.
+
+## Brain (older notes)
 
 - **Commands first, no LLM:** `commands.rs` parses tasks, reminders, habits and list questions on the CPU (instant, works the same every time). See [[Talking to Bell]].
 - Pasted lists (3+ lines, e.g. Gemini notes) go to `bulk_tasks` (LLM JSON extraction).

@@ -215,6 +215,12 @@ pub fn set_muted(m: bool) {
     }
 }
 
+/// The latest line Bell was given to say, lower case.
+static SAYING: Mutex<String> = Mutex::new(String::new());
+pub fn saying() -> String {
+    SAYING.lock().map(|s| s.clone()).unwrap_or_default()
+}
+
 /// Cuts Bell off mid-sentence and drops anything queued.
 pub fn stop() {
     GEN.fetch_add(1, Ordering::Relaxed);
@@ -494,6 +500,9 @@ pub fn speak_with(text: &str, on_start: Option<Box<dyn FnOnce() + Send>>) {
     if text.trim().is_empty() {
         fire();
         return;
+    }
+    if let Ok(mut s) = SAYING.lock() {
+        *s = text.to_lowercase();
     }
     let gen = GEN.load(Ordering::Relaxed);
     std::thread::spawn(move || {

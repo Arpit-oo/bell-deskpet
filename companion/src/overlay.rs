@@ -1166,6 +1166,7 @@ impl Pet {
         const WAKE: usize = 66;
         const MUTE: usize = 67;
         const STYLE: usize = 68;
+        const CONVO: usize = 69;
         const VOICE0: usize = 70; // + index into VOICES
         const FACE0: usize = 200; // + index into FACES
         const EYE0: usize = 210; // + index into EYE_THEMES
@@ -1250,6 +1251,7 @@ impl Pet {
             }
             AppendMenuW(m, MF_STRING | MF_POPUP, dmenu as usize, wide("Say a dialogue").as_ptr());
             AppendMenuW(m, MF_STRING, TALK, wide("Talk to Bell").as_ptr());
+            AppendMenuW(m, MF_STRING | if crate::wake::conversing() { MF_CHECKED } else { 0 }, CONVO, wide("Conversation mode (no wake word)").as_ptr());
             AppendMenuW(m, MF_STRING | if wake_on { MF_CHECKED } else { 0 }, WAKE, wide("Listen for 'Hey Bell'").as_ptr());
             AppendMenuW(m, MF_STRING | if crate::voice::muted() { MF_CHECKED } else { 0 }, MUTE, wide("Mute Bell's voice").as_ptr());
             AppendMenuW(m, MF_STRING | MF_POPUP, vmenu as usize, wide("Voice").as_ptr());
@@ -1321,6 +1323,7 @@ impl Pet {
             match cmd {
                 OPEN => open_app(),
                 TALK => open_app_listening(),
+                CONVO => crate::wake::converse(!crate::wake::conversing()),
                 WAKE => {
                     let on = !crate::wake::ENABLED.load(std::sync::atomic::Ordering::Relaxed);
                     crate::wake::ENABLED.store(on, std::sync::atomic::Ordering::Relaxed);

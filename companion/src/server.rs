@@ -109,6 +109,12 @@ pub fn start(shared: SharedRef, tx: Sender<AppEvent>, pet_host: String) {
                 std::thread::spawn(move || crate::ai::handle(req, sh, t));
                 continue;
             }
+            if req.url().starts_with("/pet/") {
+                // The robot can take seconds to answer (or never does): own thread.
+                let (sh, t, p, h) = (shared.clone(), tx.clone(), proxy.clone(), pet_host.clone());
+                std::thread::spawn(move || handle(req, &sh, &t, &p, &h));
+                continue;
+            }
             handle(req, &shared, &tx, &proxy, &pet_host);
         }
     });
@@ -276,6 +282,12 @@ fn handle(mut req: Request, shared: &SharedRef, tx: &Sender<AppEvent>, proxy: &u
         }
         let base = crate::device::current_base().unwrap_or_else(|| format!("http://{pet_host}"));
         let target = format!("{base}/{rest}");
+        // Known to be offline: say so now instead of waiting for the timeout.
+        let online = shared.lock().is_ok_and(|s| s.live.pet_online);
+        if !online && method != Method::Post {
+            let _ = req.respond(json_resp(json!({ "ok": false, "err": "robot offline" }), 502));
+            return;
+        }
         let res = if method == Method::Post {
             let body = body_json(&mut req);
             // No robot: timers run on the laptop.
@@ -285,6 +297,10 @@ fn handle(mut req: Request, shared: &SharedRef, tx: &Sender<AppEvent>, proxy: &u
                     Err(e) => json!({ "ok": false, "err": e }),
                 };
                 let _ = req.respond(json_resp(v, 200));
+                return;
+            }
+            if !online {
+                let _ = req.respond(json_resp(json!({ "ok": false, "err": "robot offline" }), 502));
                 return;
             }
             proxy.post(&target).send_json(body)
@@ -476,6 +492,7 @@ fn handle(mut req: Request, shared: &SharedRef, tx: &Sender<AppEvent>, proxy: &u
                     }
                 }
                 sh.store.prefs = serde_json::from_value(prefs).map_err(|_| "bad prefs")?;
+                crate::brain::configure(&sh.store.prefs);
                 crate::audio_out::set_volume(sh.store.prefs.volume); // test chime plays at the new level
                 // Persona and voice move together (character -> its trained voice, plain -> Kokoro).
                 if let Some(p) = body["personality"].as_str() {

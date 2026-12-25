@@ -16,6 +16,8 @@ Back to [[Companion]] · Code: `companion/src/wake.rs`, `voice.rs`
 | **"Hey Bell, <command>"** | One breath |
 | **"Hey Bell"** … pause … command | Blip, then 8 s to speak |
 | **Follow-up** | After Bell answers, 8 s to reply with no wake word |
+| **"Let's talk"** (also the Talk page button and the notch menu) | Conversation mode: no wake word, ends with "that's all" / "goodbye" or 2 quiet minutes. Works even with "Hey Bell" switched off |
+| **"Hey Bell, ..." while it's talking** | Cuts it off and does the new thing. Best with headphones; Alt+Space always works |
 | Typed | App → Ask Bell (mic button too) |
 
 Ctrl+Space is deliberately **not used** (Wispr Flow owns it).
@@ -63,6 +65,8 @@ Ctrl+Space is deliberately **not used** (Wispr Flow owns it).
 | remember that I parked on level 3 → where did I park? | kept in `data.json`, answered without the model. Passwords, PINs and card numbers are refused |
 | what do you remember / forget about X / forget everything | "forget everything" asks first |
 
+| what's 17 times 23 / 15 percent of 240 / square root of 144 | worked out in code (the small model gets sums wrong) |
+
 Joins work: "open spotify, volume 30 and remind me to stretch at 6 pm". If one part isn't understood, the whole message goes to the brain.
 
 ## Spoken alerts (persona lines, `commands.rs`)
@@ -77,7 +81,8 @@ Joins work: "open spotify, volume 30 and remind me to stretch at 6 pm". If one p
 mic (cpal, default input) → 30 ms frames → energy VAD (adaptive floor, start at 3.2× floor, end after ~0.7 s quiet, 0.45–12.5 s segments) → `whisper-server` :8178 (`ggml-small.en`, GPU) → text → match:
 
 1. **Stop words** (any time, even over Bell's voice): quiet, be quiet, shut up, stop talking, stop speaking, don't speak, mute, shush, zip it, go quiet → mute.
-2. **Echo guard:** segment overlapped Bell speaking → ignored (except stop words).
+2. **Echo guard:** segment overlapped Bell speaking → ignored, except stop words and a clear "hey Bell ..." (`wake_inside`).
+   Without a wake word, `is_noise` drops what whisper writes for coughs and fans ("Thank you.", "[BLANK_AUDIO]").
 3. Wake word / PTT / tap / follow-up → command → `ai::chat` (history 12, cleared after 3 min idle) → `speak_with` (text appears when the voice starts).
 4. Talking to Bell directly unmutes it. "Hey Bell, you can talk" also unmutes.
 

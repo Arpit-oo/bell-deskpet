@@ -178,8 +178,8 @@ html.native ::-webkit-scrollbar-track{background:#000}
 
 <!-- ASK BELL -->
 <section class="page" id="p-ask">
-  <div class="top"><div><h1>Talk</h1><div class="sub">runs on your laptop &middot; tap the mic or press <span class="kbd">Ctrl Space</span> to talk</div></div>
-    <div class="aist"><div class="face" id="aiface"><i></i><i></i></div><span id="aistat">checking brain...</span></div></div>
+  <div class="top"><div><h1>Talk</h1><div class="sub">say "hey Bell", hold <span class="kbd">Alt Space</span> anywhere, or say "let's talk" for a hands-free chat</div></div>
+    <div class="aist"><div class="face" id="aiface"><i></i><i></i></div><span id="aistat">checking brain...</span><button id="convobtn" title="Talk back and forth with no wake word" onclick="convo()">Start conversation</button></div></div>
   <div class="chat">
     <div class="sugg" id="sugg">
       <button onclick="askSend('Start a 25 minute timer')">25 min timer</button>
@@ -355,6 +355,18 @@ html.native ::-webkit-scrollbar-track{background:#000}
       <div class="tog" title="Weather, news and look-ups. Only your question or city is sent, and only when you ask."><span>Look things up online</span><div class="switch" data-pref="web"></div></div>
       <div class="tog"><span>Laptop sounds</span><div class="switch" data-pref="sounds"></div></div>
       <div class="tog" title="On: background pop-ups are spoken at most once every 20 minutes (silent bubble otherwise). Off: every pop-up is spoken. Check-ins, reminders and replies always speak."><span>Quiet pop-ups (one spoken per 20 min)</span><div class="switch" data-pref="quiet_chatter"></div></div></div>
+    <div class="card c12"><h2>Brain</h2>
+      <div class="seg" id="brseg" style="max-width:420px"><button data-b="local" onclick="pref({brain:'local'})">On this laptop</button><button data-b="cloud" onclick="pref({brain:'cloud'})">Cloud (your key)</button></div>
+      <div id="brlocal" style="margin-top:14px"><div class="sub">Model (Ollama)</div>
+        <select id="brmodel" onchange="pref({brain_model:this.value})" style="margin-top:6px;max-width:420px"></select>
+        <div class="hint">Free and private: what you say stays on this laptop. Look-ups still use the internet.</div></div>
+      <div id="brcloud" style="margin-top:14px;display:none">
+        <div class="row" style="flex-wrap:wrap;gap:14px"><div class="grow"><div class="sub">Service</div><select id="brsvc" onchange="brSvc(this.value)" style="margin-top:6px"></select></div>
+        <div class="grow"><div class="sub">Address</div><input id="brbase" placeholder="https://.../v1" onchange="pref({cloud_base:this.value.trim()})" style="margin-top:6px"></div></div>
+        <div class="row" style="flex-wrap:wrap;gap:14px;margin-top:12px"><div class="grow"><div class="sub">Key <span id="brkeyst"></span></div><div class="row" style="margin-top:6px"><input class="grow" type="password" id="brkey" autocomplete="off" placeholder="paste your key"><button onclick="brKey()">Save</button></div></div>
+        <div class="grow"><div class="sub">Model</div><div class="row" style="margin-top:6px"><input class="grow" id="brcm" list="brcml" placeholder="model name" onchange="pref({cloud_model:this.value.trim()})"><datalist id="brcml"></datalist><button onclick="brModels()">List</button></div></div></div>
+        <div class="hint"><b>This sends what you say to that service</b>, with the app you're in, the song playing, and any tasks or remembered facts that fit. Your microphone audio and Bell's voice stay on the laptop. The key is encrypted for your Windows account. If the service fails, the laptop's own model answers.</div></div>
+      <div class="tog" style="margin-top:10px"><span>Short replies</span><div class="switch" id="shortsw" onclick="pref({talk_len:S.prefs.talk_len==='short'?'normal':'short'})"></div></div></div>
     <div class="card c12"><h2>Claude Code alerts</h2>
       <div class="sub" style="margin-bottom:6px">Switch off a terminal (project folder) to ignore it completely: no sound, no voice, no badge.</div>
       <div class="list" id="claudelist"></div></div>
@@ -505,7 +517,20 @@ async function flogExport(f){const j=await (await fetch("/api/focus/export?fmt="
 setInterval(()=>{if($("#p-focus").classList.contains("on"))flogLoad()},10000);
 async function api2(u,b){const r=await fetch(u,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(b||{})});return r.json()}
 function aiFace(t){$("#aiface").classList.toggle("think",t)}
-async function aiStatus(){try{const j=await (await fetch("/api/ai/status")).json();voiceSt(j.voice);aiReady=j.ready;$("#aistat").textContent=j.ready?("brain: "+j.model+" (local)"):("brain offline: "+j.why)}catch(e){$("#aistat").textContent="brain offline"}}
+async function aiStatus(){try{const j=await (await fetch("/api/ai/status")).json();voiceSt(j.voice);aiReady=j.ready;brainUi(j);$("#aistat").textContent=j.cloud?"brain: "+S.prefs.cloud_model+" (cloud)":j.ready?("brain: "+j.model+" (local)"):("brain offline: "+j.why)}catch(e){$("#aistat").textContent="brain offline"}}
+const BRSVC={gemini:["Google Gemini","https://generativelanguage.googleapis.com/v1beta/openai"],claude:["Claude","https://api.anthropic.com/v1"],openai:["OpenAI","https://api.openai.com/v1"],openrouter:["OpenRouter","https://openrouter.ai/api/v1"],custom:["Something else",""]};
+$("#brsvc").innerHTML='<option value="">Pick one</option>'+Object.entries(BRSVC).map(([k,v])=>`<option value="${k}">${v[0]}</option>`).join("");
+function brSvc(k){const u=k&&BRSVC[k][1];if(u)pref({cloud_base:u,cloud_model:""});else $("#brbase").focus()}
+async function brKey(){const e=$("#brkey");const j=await api2("/api/ai/key",{key:e.value});e.value="";toast(j.ok?(j.has_key?"key saved":"key removed"):j.err);aiStatus()}
+async function brModels(){toast("asking the service...");const j=await (await fetch("/api/ai/cloud-models")).json();if(!j.ok)return toast(j.err);$("#brcml").innerHTML=j.models.map(m=>`<option value="${esc(m)}">`).join("");toast(j.models.length+" models, type to pick");$("#brcm").focus()}
+async function convo(){const j=await api2("/api/ai/converse");toast(j.talking?"Listening. Say \"that's all\" to stop.":"conversation ended");aiStatus()}
+// Runs on every status and state poll (last status kept): never touches a field you're typing in.
+let BRST={};
+function brainUi(j){if(j)BRST=j;j=BRST;if(!S)return;const P=S.prefs,set=(id,v)=>{const e=$(id);if(document.activeElement!==e)e.value=v||""};
+ document.querySelectorAll("#brseg button").forEach(b=>b.classList.toggle("on",b.dataset.b===P.brain));$("#brlocal").style.display=P.brain==="cloud"?"none":"";$("#brcloud").style.display=P.brain==="cloud"?"":"none";
+ if(document.activeElement!==$("#brmodel")){$("#brmodel").innerHTML='<option value="">Automatic (best installed)</option>'+(j.models||[]).map(m=>`<option>${esc(m)}</option>`).join("");$("#brmodel").value=P.brain_model}
+ set("#brbase",P.cloud_base);set("#brcm",P.cloud_model);set("#brsvc",(Object.entries(BRSVC).find(([k,v])=>v[1]&&v[1]===P.cloud_base)||[P.cloud_base?"custom":""])[0]);
+ $("#brkeyst").textContent=j.has_key?"(saved)":"(none for this service)";$("#shortsw").classList.toggle("on",P.talk_len==="short");$("#convobtn").textContent=j.talking?"End conversation":"Start conversation"}
 // Trained voices (Prime, All Might, Modi) take ~1-2 min to load on the GPU; say so instead of looking broken.
 function voiceSt(v){const e=$("#voicest");if(!e||!v)return;const rv=(v.rvc_voices||[]).find(x=>x.id===v.voice);
  e.innerHTML=v.muted?"Voice: muted":rv?(v.engine==="rvc"?`Voice: <b style="color:var(--txt)">${esc(rv.label)}</b> &middot; ready`:`Voice: <b style="color:var(--warn)">${esc(rv.label)} loading</b> &middot; about a minute, backup voice until then`):`Voice: ${esc(v.voice||"default")}`}
@@ -583,5 +608,5 @@ const _askSend=askSend;askSend=async function(t,spoken){if(!spoken)return _askSe
  if(!j.ok){bubble("bot","My brain's offline: "+j.err);return}CHAT.push({role:"assistant",content:j.reply});bubble("bot",j.reply,j.did);poll()};
 if(new URLSearchParams(location.search).has("listen"))setTimeout(()=>{document.querySelector('nav a[data-p="ask"]').click();micStart()},700);
 
-const _render=render;render=function(){_render();renderNotes()};
+const _render=render;render=function(){_render();renderNotes();brainUi()};
 </script></body></html>

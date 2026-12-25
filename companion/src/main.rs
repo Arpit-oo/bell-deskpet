@@ -18,6 +18,7 @@ mod ai;
 mod assist;
 mod commands;
 mod hindi;
+mod brain;
 mod chars;
 mod clock;
 mod robot_media;
@@ -271,6 +272,7 @@ fn run(cfg: Config) {
         live: server::Live::default(),
     }));
     let (tx, rx) = std::sync::mpsc::channel::<server::AppEvent>();
+    brain::configure(&shared.lock().unwrap().store.prefs);
     ai::spawn_inbox_watcher(shared.clone(), tx.clone());
     pc::start();
     timers::start(shared.clone(), tx.clone());
@@ -466,6 +468,7 @@ fn run(cfg: Config) {
 
         // Voice + wake word follow prefs; menu toggles write back.
         voice::configure(&prefs.voice_name, &prefs.voice_style);
+        brain::configure(&prefs);
         voice::set_persona(&prefs.personality);
         if let Some((v, st)) = overlay::take_voice_pick() {
             let mut sh = shared.lock().unwrap();

@@ -30,8 +30,44 @@ static AWAIT_UNTIL: AtomicU64 = AtomicU64::new(0);
 /// Bell is listening to you right now (Alt+Space held, tapped, or after "Hey Bell"): Prime's ears light up.
 pub fn hearing() -> bool {
     let now = now_ms();
-    PTT.load(Ordering::Relaxed) || LISTEN_UNTIL.load(Ordering::Relaxed) > now || AWAIT_UNTIL.load(Ordering::Relaxed) > now
+    PTT.load(Ordering::Relaxed) || conversing() || LISTEN_UNTIL.load(Ordering::Relaxed) > now || AWAIT_UNTIL.load(Ordering::Relaxed) > now
 }
+
+/// Conversation mode ("let's talk"): no wake word until this time (ms). Every turn extends it.
+static CONVO_UNTIL: AtomicU64 = AtomicU64::new(0);
+const CONVO_MS: u64 = 120_000;
+
+pub fn conversing() -> bool {
+    CONVO_UNTIL.load(Ordering::Relaxed) > now_ms()
+}
+pub fn converse(on: bool) {
+    CONVO_UNTIL.store(if on { now_ms() + CONVO_MS } else { 0 }, Ordering::Relaxed);
+}
+
+const CONVO_START: [&str; 9] = [
+    "let's talk", "lets talk", "conversation mode", "let's have a conversation", "lets have a conversation", "let's chat", "lets chat",
+    "talk with me", "keep listening",
+];
+const CONVO_END: [&str; 12] = [
+    "that's all", "thats all", "that is all", "stop listening", "end conversation", "goodbye", "goodbye bell", "bye bell", "bye bye bell",
+    "we're done talking", "that'll be all", "exit conversation mode",
+];
+
+/// What whisper writes for coughs, fans and music. Ignored when no wake word was said.
+fn is_noise(raw: &str, t: &str) -> bool {
+    raw.trim_start().starts_with(['[', '(', '*', '♪'])
+        || matches!(t, "you" | "thank you" | "thanks" | "thank you very much" | "thanks for watching" | "thank you for watching" | "bye" | "okay" | "ok" | "so"
+            | "um" | "uh" | "hmm" | "mm" | "silence" | "music" | "oh" | "the")
+}
+
+/// "...study hard, friend hey bell stop the music" -> "stop the music": your words on top of
+/// Bell's own voice. Needs a real "hey bell", so a stray "bell" can't cut it off.
+fn wake_inside(t: &str) -> Option<String> {
+    let w: Vec<&str> = t.split_whitespace().collect();
+    let i = w.windows(2).rposition(|p| matches!(p[0], "hey" | "hi" | "ok" | "okay") && matches!(p[1], "bell" | "belle" | "bella" | "bel"))?;
+    Some(w[i + 2..].join(" "))
+}
+
 /// Seconds after Bell stops talking during which a reply needs no wake word.
 const FOLLOW_UP_SECS: u64 = 8;
 
@@ -178,7 +214,7 @@ pub fn start(shared: SharedRef, tx: Sender<AppEvent>) {
                         let _ = seg_tx.send(Seg { audio: buf, ptt: true, overlap: false });
                     }
                 }
-                let enabled = ENABLED.load(Ordering::Relaxed);
+                let enabled = ENABLED.load(Ordering::Relaxed) || conversing();
                 if !in_speech {
                     floor = floor * 0.995 + rms.min(0.05) * 0.005;
                 }
@@ -267,7 +303,7 @@ pub fn start(shared: SharedRef, tx: Sender<AppEvent>) {
         let mut in_convo = false; // Bell just answered: a reply needs no wake word
         let debug = std::env::var("BELL_WAKE_DEBUG").is_ok();
         for Seg { audio: seg, ptt, overlap } in seg_rx {
-            if !ENABLED.load(Ordering::Relaxed) && !ptt {
+            if !ENABLED.load(Ordering::Relaxed) && !ptt && !conversing() {
                 continue;
             }
             let raw = match crate::voice::transcribe(&wav16(&seg)) {
@@ -297,22 +333,32 @@ pub fn start(shared: SharedRef, tx: Sender<AppEvent>) {
             let system = crate::assist::is_system_mute(&after_wake(&t).unwrap_or_else(|| t.clone()));
             if !system && (short || after_wake(&t).is_some()) && has_phrase(&t, &STOP) && !has_phrase(&t, &UNMUTE) {
                 crate::voice::set_muted(true);
+                converse(false);
                 crate::log(&format!("wake: muted by \"{raw}\""));
                 let _ = tx.send(AppEvent::Reply("Okay, going quiet. Say \"Hey Bell, you can talk\" to undo.".into()));
                 awaiting = None;
                 continue;
             }
-            if echo {
+            // Talking over Bell: "hey Bell, ..." cuts it off (unless Bell's own line says that).
+            let cut_in = if echo && !crate::voice::saying().contains("bell") { wake_inside(&t) } else { None };
+            if cut_in.is_some() {
+                crate::voice::stop();
+            } else if echo {
                 continue; // that was probably Bell hearing itself
             }
 
             let tapped = LISTEN_UNTIL.load(Ordering::Relaxed) > now_ms();
             let follow_up = in_convo && crate::voice::spoke_within(FOLLOW_UP_SECS * 1000);
-            let cmd = if ptt || tapped {
+            let convo = conversing();
+            let cmd = if let Some(c) = cut_in {
+                c
+            } else if ptt || tapped {
                 after_wake(&t).unwrap_or_else(|| t.clone())
             } else if let Some(rest) = after_wake(&t) {
                 rest
-            } else if follow_up || awaiting.is_some_and(|a| a.elapsed() < Duration::from_secs(8)) {
+            } else if is_noise(&raw, &t) && !crate::assist::pending() {
+                continue;
+            } else if convo || follow_up || awaiting.is_some_and(|a| a.elapsed() < Duration::from_secs(8)) {
                 t.clone()
             } else {
                 in_convo = in_convo && follow_up;
@@ -321,6 +367,27 @@ pub fn start(shared: SharedRef, tx: Sender<AppEvent>) {
             awaiting = None;
             LISTEN_UNTIL.store(0, Ordering::Relaxed);
             AWAIT_UNTIL.store(0, Ordering::Relaxed);
+            if CONVO_END.contains(&cmd.as_str()) && (convo || in_convo) {
+                converse(false);
+                in_convo = false;
+                crate::log("wake: conversation ended");
+                let _ = tx.send(AppEvent::Reply("Okay. Say hey Bell when you need me.".into()));
+                crate::sound::play(crate::sound::Sound::Chime);
+                continue;
+            }
+            if CONVO_START.contains(&cmd.as_str()) {
+                converse(true);
+                in_convo = true;
+                last_turn = Instant::now();
+                crate::voice::set_muted(false);
+                crate::log("wake: conversation started");
+                let line = "I'm listening. No need to say my name. Say that's all when we're done.";
+                let t2 = tx.clone();
+                crate::voice::speak_with(line, Some(Box::new(move || {
+                    let _ = t2.send(AppEvent::Reply(line.into()));
+                })));
+                continue;
+            }
             // Talking to Bell directly means you want to hear the answer.
             if crate::voice::muted() && (system || !has_phrase(&cmd, &STOP)) {
                 crate::voice::set_muted(false);
@@ -333,7 +400,7 @@ pub fn start(shared: SharedRef, tx: Sender<AppEvent>) {
                 crate::voice::speak("I'm back.");
                 continue;
             }
-            if !ptt && cmd.split_whitespace().count() < 2 && !matches!(cmd.as_str(), "stop" | "pause" | "play" | "next") && !crate::assist::is_command_word(&cmd) {
+            if !ptt && !convo && cmd.split_whitespace().count() < 2 && !matches!(cmd.as_str(), "stop" | "pause" | "play" | "next") && !crate::assist::is_command_word(&cmd) {
                 // Just the wake word: chime and listen for the command.
                 awaiting = Some(Instant::now());
                 AWAIT_UNTIL.store(now_ms() + 8000, Ordering::Relaxed);
@@ -354,8 +421,8 @@ pub fn start(shared: SharedRef, tx: Sender<AppEvent>) {
             match crate::ai::chat(&shared, &tx, &history) {
                 Ok((reply, _)) => {
                     history.push(json!({ "role": "assistant", "content": reply }));
-                    if history.len() > 12 {
-                        history.drain(..history.len() - 12);
+                    if history.len() > 16 {
+                        history.drain(..history.len() - 16);
                     }
                     // Bubble/app text appears when the voice starts, not before it.
                     let (t2, r2) = (tx.clone(), reply.clone());
@@ -363,6 +430,9 @@ pub fn start(shared: SharedRef, tx: Sender<AppEvent>) {
                         let _ = t2.send(AppEvent::Reply(r2));
                     })));
                     in_convo = true;
+                    if convo {
+                        converse(true); // two more minutes from here
+                    }
                 }
                 Err(e) => {
                     let _ = tx.send(AppEvent::Reply("My brain's offline right now.".into()));
@@ -437,6 +507,20 @@ mod tests {
         assert_eq!(after_wake(&norm("Hey Bell")).as_deref(), Some(""));
         assert_eq!(after_wake(&norm("ring the bell please")), None);
         assert_eq!(after_wake(&norm("the lecture starts now")), None);
+    }
+
+    #[test]
+    fn talking_over_bell() {
+        assert_eq!(wake_inside(&norm("Keep going, friend. Hey Bell, stop the music.")).as_deref(), Some("stop the music"));
+        assert_eq!(wake_inside(&norm("Hey Bella")).as_deref(), Some(""));
+        assert_eq!(wake_inside(&norm("ring the bell and keep going")), None);
+    }
+
+    #[test]
+    fn noise_is_not_a_reply() {
+        let n = |s: &str| is_noise(s, &norm(s));
+        assert!(n("Thank you.") && n("[BLANK_AUDIO]") && n("(music)") && n("you"));
+        assert!(!n("Thank you, that helped a lot") && !n("yes") && !n("what about Go"));
     }
 
     #[test]
