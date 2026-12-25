@@ -305,7 +305,7 @@ html.native ::-webkit-scrollbar-track{background:#000}
         <div><div class="sub" style="margin-bottom:8px">Pomodoro</div><div class="row"><button class="pri" onclick="pet('/api/pomodoro',{action:'start'})">Start</button><button onclick="pet('/api/pomodoro',{action:'skip'})">Skip</button><button class="ghost" onclick="pet('/api/pomodoro',{action:'stop'})">Stop</button></div></div>
         <div><div class="sub" style="margin-bottom:8px">Stopwatch</div><div class="row"><button class="pri" onclick="sw('start')">Start</button><button onclick="sw('pause')">Pause</button><button onclick="sw('resume')">Resume</button><button class="ghost" onclick="sw('reset')">Reset</button></div></div>
       </div>
-      <div class="hint">All of these show on the robot. The laptop rings when a countdown ends.</div></div>
+      <div class="sub" id="ltimers" style="margin-top:14px"></div><div class="hint">With the robot online these show on it. Without it they run right here on the laptop.</div></div>
     <div class="card c12"><h2>Say something on the robot</h2><div class="row"><input class="grow" id="psay" placeholder="LET'S GOOO"><button class="pri" onclick="petSay()">Send</button></div></div>
     <div class="card c12"><h2>Robot screen <span class="hint" style="margin:0;letter-spacing:0;text-transform:none">or click the pet on your screen to cycle</span></h2>
       <div class="views">
@@ -409,6 +409,9 @@ function render(){if(!S)return;const p=S.plan,L=S.live,P=S.prefs;
 const h=S.hour,greet=h<5?"Up late":h<12?"Good morning":h<17?"Good afternoon":"Good evening";
 $("#hello").textContent=`${greet}, ${P.name}`;$("#datel").textContent=new Date().toLocaleDateString(undefined,{weekday:"long",day:"numeric",month:"long"});
 const pills=[];if(L.label)pills.push(`<span class="pill">${esc(L.label)} &middot; ${L.minutes}m</span>`);if(L.playing)pills.push(`<span class="pill">&#9835; ${esc(L.track)}</span>`);if(L.focus_left_s>0)pills.push(`<span class="pill hard">focus ${Math.ceil(L.focus_left_s/60)}m</span>`);
+const TM=L.timers||{},ms=s=>(s>=3600?Math.floor(s/3600)+":":"")+String(Math.floor(s/60)%60).padStart(2,"0")+":"+String(s%60).padStart(2,"0");
+if(TM.timer)pills.push(`<span class="pill">timer ${ms(TM.timer.left_s)}${TM.timer.running?"":" paused"}</span>`);if(TM.pomodoro)pills.push(`<span class="pill">${TM.pomodoro.focus?"pomodoro "+TM.pomodoro.round:"break"} ${ms(TM.pomodoro.left_s)}</span>`);if(TM.stopwatch)pills.push(`<span class="pill">stopwatch ${ms(TM.stopwatch.s)}</span>`);
+$("#ltimers").textContent=[TM.timer&&"Timer "+ms(TM.timer.left_s)+(TM.timer.running?"":" (paused)"),TM.pomodoro&&(TM.pomodoro.focus?"Pomodoro round "+TM.pomodoro.round:"Break")+" "+ms(TM.pomodoro.left_s),TM.stopwatch&&"Stopwatch "+ms(TM.stopwatch.s)].filter(Boolean).join("  ·  ")||"Nothing running on the laptop.";
 $("#livepills").innerHTML=pills.join("");
 $("#petdot").classList.toggle("on",L.pet_online);$("#petst").textContent=L.pet_online?"pet online":"pet offline";
 $("#window").textContent=p.window_min<p.free_min?`${dur(p.window_min)} until ${p.next_event?p.next_event[0]:""}`:"";

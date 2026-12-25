@@ -1,6 +1,6 @@
 ---
 tags: [companion, voice-input]
-updated: 2026-12-05
+updated: 2026-12-26
 ---
 
 # Talking to Bell
@@ -39,6 +39,24 @@ Ctrl+Space is deliberately **not used** (Wispr Flow owns it).
 - If any part isn't understood, the whole message goes to the LLM.
 - Replies follow the persona (All Might "young man", Modi in Hindi). Text shows within 4 s even if the voice is still rendering.
 - Tests: `cargo test commands`.
+
+## Laptop commands (no LLM, `assist.rs`, 2026-12-26)
+
+| Say | Does |
+|---|---|
+| open spotify / open vs code / open youtube / open github dot com | app from the Start menu, else a known site or address |
+| close chrome | same as clicking X (apps still ask to save). More than one window: asks first |
+| volume 40 / turn it up / turn the volume down by 20 / mute the laptop | system volume. Plain "mute" still mutes Bell's voice |
+| brightness 30 / dim the screen | screen brightness (5% floor) |
+| set a timer for an hour and a half / add 5 minutes to the timer / pause / cancel the timer | timer |
+| start a pomodoro / skip / stop pomodoro / start the stopwatch | runs on the laptop when the robot is offline |
+| how much time is left | timer, pomodoro, stopwatch |
+| pause the music / next song / previous song | media keys |
+| battery / system status | spoken numbers |
+| lock the laptop / show desktop | |
+| shut down / restart / put the laptop to sleep | asks "yes or no" first, then 20 s to say "cancel shutdown" |
+
+Joins work: "open spotify, volume 30 and remind me to stretch at 6 pm". If one part isn't understood, the whole message goes to the brain.
 
 ## Spoken alerts (persona lines, `commands.rs`)
 

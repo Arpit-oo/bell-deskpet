@@ -15,6 +15,7 @@ mod activity;
 mod audio_out;
 mod focuslog;
 mod ai;
+mod assist;
 mod commands;
 mod hindi;
 mod chars;
@@ -32,11 +33,13 @@ mod hype;
 mod lyrics;
 mod media;
 mod overlay;
+mod pc;
 mod planner;
 mod server;
 mod sound;
 mod spotify;
 mod store;
+mod timers;
 mod win;
 
 use std::fs::{File, OpenOptions};
@@ -267,6 +270,8 @@ fn run(cfg: Config) {
     }));
     let (tx, rx) = std::sync::mpsc::channel::<server::AppEvent>();
     ai::spawn_inbox_watcher(shared.clone(), tx.clone());
+    pc::start();
+    timers::start(shared.clone(), tx.clone());
     voice::start_server();
     voice::start_tts_server();
     voice::start_rvc_server();
@@ -504,6 +509,10 @@ fn run(cfg: Config) {
                 server::AppEvent::Reply(text) => {
                     spoken = Some(text.clone()); // the wake listener voices it itself
                     pending_say = Some((Say { text, mood: "happy", ms: 7000, sound: sound::Sound::Blip }, now))
+                }
+                server::AppEvent::Alarm(text) => {
+                    pending_say = Some((Say { text, mood: "excited", ms: 9000, sound: sound::Sound::Bell }, now));
+                    pending_chatter = false;
                 }
                 server::AppEvent::Say(text) => {
                     pending_say = Some((Say { text, mood: "happy", ms: 5000, sound: sound::Sound::Blip }, now))
@@ -777,6 +786,16 @@ fn run(cfg: Config) {
 
         // Timer / pomodoro / screen picks from the pet's right-click menu.
         for (path, body, label) in overlay::take_robot_cmds() {
+            if let Some(r) = timers::route(&shared, path, &body) {
+                let (text, mood) = match r {
+                    Ok(t) => (t, "happy"),
+                    Err(e) => (e, "sleepy"),
+                };
+                if let Some(p) = &pet {
+                    p.say(&text, mood, 2200);
+                }
+                continue;
+            }
             let ok = device.post(path, &body).is_ok_and(|v| v["ok"] != false);
             if let Some(p) = &pet {
                 p.say(if ok { &label } else { "Robot's offline" }, if ok { "happy" } else { "sleepy" }, 1800);

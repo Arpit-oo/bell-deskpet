@@ -293,7 +293,9 @@ pub fn start(shared: SharedRef, tx: Sender<AppEvent>) {
             let short = t.split_whitespace().count() <= 6;
 
             // Stop words work any time (even mid-sentence over Bell's own voice).
-            if (short || after_wake(&t).is_some()) && has_phrase(&t, &STOP) && !has_phrase(&t, &UNMUTE) {
+            // ("Mute the laptop" is the system volume, not Bell.)
+            let system = crate::assist::is_system_mute(&after_wake(&t).unwrap_or_else(|| t.clone()));
+            if !system && (short || after_wake(&t).is_some()) && has_phrase(&t, &STOP) && !has_phrase(&t, &UNMUTE) {
                 crate::voice::set_muted(true);
                 crate::log(&format!("wake: muted by \"{raw}\""));
                 let _ = tx.send(AppEvent::Reply("Okay, going quiet. Say \"Hey Bell, you can talk\" to undo.".into()));
@@ -320,18 +322,18 @@ pub fn start(shared: SharedRef, tx: Sender<AppEvent>) {
             LISTEN_UNTIL.store(0, Ordering::Relaxed);
             AWAIT_UNTIL.store(0, Ordering::Relaxed);
             // Talking to Bell directly means you want to hear the answer.
-            if crate::voice::muted() && !has_phrase(&cmd, &STOP) {
+            if crate::voice::muted() && (system || !has_phrase(&cmd, &STOP)) {
                 crate::voice::set_muted(false);
                 crate::log("wake: unmuted (spoken to directly)");
             }
 
-            if has_phrase(&cmd, &UNMUTE) {
+            if !system && has_phrase(&cmd, &UNMUTE) {
                 crate::voice::set_muted(false);
                 let _ = tx.send(AppEvent::Reply("I'm back.".into()));
                 crate::voice::speak("I'm back.");
                 continue;
             }
-            if !ptt && cmd.split_whitespace().count() < 2 && !matches!(cmd.as_str(), "stop" | "pause" | "play" | "next") {
+            if !ptt && cmd.split_whitespace().count() < 2 && !matches!(cmd.as_str(), "stop" | "pause" | "play" | "next") && !crate::assist::is_command_word(&cmd) {
                 // Just the wake word: chime and listen for the command.
                 awaiting = Some(Instant::now());
                 AWAIT_UNTIL.store(now_ms() + 8000, Ordering::Relaxed);

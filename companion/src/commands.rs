@@ -60,7 +60,7 @@ const FILLERS: &[&str] = &[
 ];
 const SEPS: &[&str] = &[", and then ", " and then ", ", and also ", " and also ", ", and ", " and ", ", then ", " then ", ", also ", " also ", "; ", ", ", ". "];
 
-fn normalize(text: &str) -> String {
+pub(crate) fn normalize(text: &str) -> String {
     let mut s = text.trim().to_lowercase();
     for (a, b) in [("p.m.", "pm"), ("a.m.", "am"), ("p.m", "pm"), ("a.m", "am"), ("o'clock", ""), ("to-do", "todo"), ("’", "'")] {
         s = s.replace(a, b);
@@ -68,7 +68,7 @@ fn normalize(text: &str) -> String {
     s.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-fn strip_fillers(mut c: &str) -> &str {
+pub(crate) fn strip_fillers(mut c: &str) -> &str {
     loop {
         c = c.trim_start_matches(|ch: char| ch.is_whitespace() || ",.;:!?".contains(ch));
         let before = c.len();
@@ -119,7 +119,7 @@ fn clauses(s: &str) -> Vec<String> {
     out.into_iter().map(|c| strip_fillers(&c).to_string()).filter(|c| !c.is_empty()).collect()
 }
 
-fn num_word(w: &str) -> Option<u32> {
+pub(crate) fn num_word(w: &str) -> Option<u32> {
     let n = match w {
         "a" | "an" | "one" => 1,
         "two" => 2,
