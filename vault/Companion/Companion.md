@@ -21,6 +21,8 @@ Back to [[00 Home]] · Code: `companion/` · Rust, no Electron, ~50 MB idle
 | `commands.rs` | Task / reminder / habit / list commands parsed on the CPU, persona-aware replies (Hindi for Modi) |
 | `assist.rs` | Assistant commands without the LLM: apps, volume, brightness, timers, media keys, lock, power, status. Mixed sentences with task commands. Risky ones wait for a spoken "yes" (30 s) |
 | `pc.rs` | The Windows side of `assist.rs`: Start menu app list, WM_CLOSE, volume (COM), brightness (WMI), power, CPU / RAM / battery |
+| `web.rs` | Weather (Open-Meteo), news (Google News RSS), look-ups (DuckDuckGo, then Wikipedia). No keys. Off with `prefs.web` |
+| `memory.rs` | "Remember that...": facts in `data.json` `memories`, matching questions to facts, refusing passwords / codes |
 | `timers.rs` | Timer, stopwatch, pomodoro on the laptop when the robot is offline (`route`), else the robot does them |
 | `prime.rs` | Instant commands (roll out, motivate, speech, stand down), one line pack per persona (Prime, All Might) |
 | `wake.rs` | Always-on "Hey Bell", Alt+Space push-to-talk, follow-ups. See [[Talking to Bell]] |

@@ -102,6 +102,12 @@ pub struct Prefs {
     /// (silently); replies to you still speak.
     #[serde(default)]
     pub dnd: bool,
+    /// Your city for the weather ("" = ask).
+    #[serde(default)]
+    pub city: String,
+    /// Weather, news and look-ups may use the internet.
+    #[serde(default = "yes_pref")]
+    pub web: bool,
 }
 
 fn default_face_size() -> String {
@@ -147,6 +153,8 @@ impl Default for Prefs {
             face_size: default_face_size(),
             volume: default_volume(),
             dnd: false,
+            city: String::new(),
+            web: true,
         }
     }
 }
@@ -180,6 +188,9 @@ pub struct Store {
     pub next_id: u64,
     #[serde(default)]
     pub notes: Vec<Note>,
+    /// "Remember that...", oldest first.
+    #[serde(default)]
+    pub memories: Vec<Fact>,
     /// Finished focus / pomodoro sessions, oldest first.
     #[serde(default)]
     pub focus_log: Vec<crate::focuslog::FocusSession>,
@@ -189,6 +200,14 @@ pub struct Store {
     /// The Locked In session running now.
     #[serde(default)]
     pub lock_open: Option<crate::focuslog::FocusSession>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct Fact {
+    pub id: u64,
+    pub text: String,
+    /// unix seconds
+    pub at: u64,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]

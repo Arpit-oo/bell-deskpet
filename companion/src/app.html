@@ -259,6 +259,8 @@ html.native ::-webkit-scrollbar-track{background:#000}
   <div class="card c12" style="margin-bottom:16px"><textarea class="big" id="notein" style="min-height:90px" placeholder="Jot something down... (Ctrl+Enter to save)"></textarea>
     <div class="row" style="margin-top:10px"><button class="pri" onclick="addNote()">Save note</button></div></div>
   <div class="notes" id="notel"></div>
+  <div class="top" style="margin-top:28px"><div><h1 style="font-size:20px">What Bell remembers</h1><div class="sub">say "remember that..." &middot; stays on this laptop</div></div></div>
+  <div class="notes" id="meml"></div>
 </section>
 
 <!-- FOCUS -->
@@ -345,10 +347,12 @@ html.native ::-webkit-scrollbar-track{background:#000}
   <div class="grid" style="margin-top:16px">
     <div class="card c6"><h2>You</h2>
       <div class="sub">Name</div><input id="sname" onchange="pref({name:this.value})" style="margin:6px 0 14px">
+      <div class="sub">City (for the weather)</div><input id="scity" placeholder="e.g. Pune" onchange="pref({city:this.value.trim()})" style="margin:6px 0 14px">
       <div class="row"><div class="grow"><div class="sub">Day starts</div><input type="time" id="sstart" onchange="pref({day_start:this.value})"></div>
       <div class="grow"><div class="sub">Day ends</div><input type="time" id="send" onchange="pref({day_end:this.value})"></div></div></div>
     <div class="card c6"><h2>Sound</h2>
       <div class="tog"><span>Speak lines out loud</span><div class="switch" data-pref="voice"></div></div>
+      <div class="tog" title="Weather, news and look-ups. Only your question or city is sent, and only when you ask."><span>Look things up online</span><div class="switch" data-pref="web"></div></div>
       <div class="tog"><span>Laptop sounds</span><div class="switch" data-pref="sounds"></div></div>
       <div class="tog" title="On: background pop-ups are spoken at most once every 20 minutes (silent bubble otherwise). Off: every pop-up is spoken. Check-ins, reminders and replies always speak."><span>Quiet pop-ups (one spoken per 20 min)</span><div class="switch" data-pref="quiet_chatter"></div></div></div>
     <div class="card c12"><h2>Claude Code alerts</h2>
@@ -445,7 +449,7 @@ document.querySelectorAll("#facesize button").forEach(b=>b.classList.toggle("on"
 {const seen=[...new Set([...(L.claude_seen||[]),...(P.claude_muted||[])])];const mu=P.claude_muted||[];
  const ce=$("#claudelist");if(ce&&!ce.contains(document.activeElement))ce.innerHTML=seen.length?seen.map(n=>`<div class="item"><div class="t"><b>${esc(n)}</b><span>${mu.includes(n)?"muted":"alerts on"}</span></div><div class="switch ${mu.includes(n)?"":"on"}" onclick='claudeMute(${JSON.stringify(n).replace(/'/g,"&#39;")})'></div></div>`).join(""):'<div class="empty">No Claude Code terminals seen yet. They show up here the first time one pings Bell.</div>'}
 document.querySelectorAll("#persona .pcard").forEach(b=>b.classList.toggle("on",b.dataset.k===P.personality));
-if(document.activeElement!==$("#sname"))$("#sname").value=P.name;$("#sstart").value=P.day_start;$("#send").value=P.day_end}
+if(document.activeElement!==$("#sname"))$("#sname").value=P.name;if(document.activeElement!==$("#scity"))$("#scity").value=P.city||"";$("#sstart").value=P.day_start;$("#send").value=P.day_end}
 $("#petlink").href="#";$("#petlink").onclick=async e=>{e.preventDefault();try{const j=await (await fetch("/api/pet-url")).json();window.open(j.url+"/","_blank")}catch(_){toast("pet offline")}};
 async function poll(){const q=SEQ;try{const j=await (await fetch("/api/state")).json();if(q===SEQ){S=j;render()}}catch(e){}}poll();setInterval(poll,2000);
 
@@ -543,7 +547,8 @@ try{const sp=JSON.parse(localStorage.getItem("bellplan")||"null");if(sp)setTimeo
 async function addNote(){const t=$("#notein").value.trim();if(!t)return;await api("POST","/api/notes",{text:t});$("#notein").value="";toast("saved")}
 $("#notein").addEventListener("keydown",e=>{if(e.key==="Enter"&&(e.ctrlKey||e.metaKey)){e.preventDefault();addNote()}});
 function ago(u){const s=Date.now()/1000-u;return s<60?"just now":s<3600?Math.floor(s/60)+"m ago":s<86400?Math.floor(s/3600)+"h ago":Math.floor(s/86400)+"d ago"}
-function renderNotes(){if(!S||!S.notes)return;const n=[...S.notes].sort((a,b)=>(b.pinned-a.pinned)||(b.at-a.at));
+function renderNotes(){if(!S||!S.notes)return;const M=[...(S.memories||[])].reverse();
+ $("#meml").innerHTML=M.length?M.map(x=>`<div class="note">${esc(x.text)}<div class="nm"><span>${ago(x.at)}</span><div><span onclick="del('memories',${x.id})">forget</span></div></div></div>`).join(""):'<div class="empty">Say "remember that I parked on level 3".</div>';const n=[...S.notes].sort((a,b)=>(b.pinned-a.pinned)||(b.at-a.at));
  $("#notel").innerHTML=n.length?n.map(x=>`<div class="note ${x.pinned?"pin":""}">${esc(x.text)}<div class="nm"><span>${x.pinned?"pinned &middot; ":""}${ago(x.at)}</span><div><span onclick="api('POST','/api/notes/${x.id}/pin')">${x.pinned?"unpin":"pin"}</span><span onclick="api('POST','/api/notes/${x.id}/task')">&rarr; task</span><span onclick="del('notes',${x.id})">&#10005;</span></div></div></div>`).join(""):'<div class="empty">No notes yet.</div>'}
 // ---- voice: mic -> whisper (local) -> Bell -> Piper voice ----
 let REC=null;

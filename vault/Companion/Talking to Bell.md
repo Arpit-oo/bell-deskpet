@@ -56,6 +56,13 @@ Ctrl+Space is deliberately **not used** (Wispr Flow owns it).
 | lock the laptop / show desktop | |
 | shut down / restart / put the laptop to sleep | asks "yes or no" first, then 20 s to say "cancel shutdown" |
 
+| what's the weather (in Oslo) (tomorrow) / will it rain / my city is Pune | weather |
+| what's the news / any news about cricket | 3 headlines |
+| look up X / search for X / who is X | web snippets, answered by the brain in 1-2 sentences |
+| play X / play X on youtube | Spotify search / YouTube search |
+| remember that I parked on level 3 → where did I park? | kept in `data.json`, answered without the model. Passwords, PINs and card numbers are refused |
+| what do you remember / forget about X / forget everything | "forget everything" asks first |
+
 Joins work: "open spotify, volume 30 and remind me to stretch at 6 pm". If one part isn't understood, the whole message goes to the brain.
 
 ## Spoken alerts (persona lines, `commands.rs`)
