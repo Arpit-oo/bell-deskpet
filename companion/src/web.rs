@@ -200,6 +200,10 @@ pub fn news(topic: Option<&str>) -> Result<String, String> {
     Ok(format!("{intro}. {}.", h.join(". ")))
 }
 
+pub fn top_headline() -> Option<String> {
+    headlines(&get_text("https://news.google.com/rss?hl=en-IN&gl=IN&ceid=IN:en").ok()?, 1).pop()
+}
+
 // ---------------------------------------------------------------- look-ups
 
 fn ddg_snippets(html: &str, n: usize) -> Vec<String> {

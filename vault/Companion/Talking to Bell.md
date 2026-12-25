@@ -65,6 +65,10 @@ Ctrl+Space is deliberately **not used** (Wispr Flow owns it).
 | remember that I parked on level 3 → where did I park? | kept in `data.json`, answered without the model. Passwords, PINs and card numbers are refused |
 | what do you remember / forget about X / forget everything | "forget everything" asks first |
 
+| what's on my screen / explain the error on my screen | a picture of the monitor you're using goes to a vision model on this laptop (needs `ollama pull qwen3.5:2b`) |
+| take a screenshot | PNG in `Pictures\Bell` |
+| what's on my clipboard | reads the copied text aloud (first 300 characters) |
+| brief me / good morning | time, weather, today's tasks, next reminder, top headline |
 | what's 17 times 23 / 15 percent of 240 / square root of 144 | worked out in code (the small model gets sums wrong) |
 
 Joins work: "open spotify, volume 30 and remind me to stretch at 6 pm". If one part isn't understood, the whole message goes to the brain.

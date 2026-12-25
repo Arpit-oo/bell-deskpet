@@ -359,6 +359,11 @@ pub fn show_desktop() {
     }
 }
 
+/// Text on the clipboard ("" when it holds something else).
+pub fn clipboard() -> Result<String, String> {
+    ps("[Console]::OutputEncoding=[Text.Encoding]::UTF8; Get-Clipboard -Raw")
+}
+
 // ---------------------------------------------------------------- status
 
 /// (percent, plugged in); None on a desktop.
