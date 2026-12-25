@@ -38,6 +38,7 @@ mod memory;
 mod overlay;
 mod pc;
 mod planner;
+mod screen;
 mod server;
 mod sound;
 mod spotify;

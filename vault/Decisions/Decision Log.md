@@ -9,6 +9,8 @@ Back to [[00 Home]] · Newest first. Add a line for every choice someone might l
 
 | Date | Decision | Why |
 |---|---|---|
+| 2026-12-26 | Screen pictures only go to a local vision model | Screens hold passwords and chats; no cloud, no file |
+| 2026-12-26 | No "Pilot" (AI clicking and typing) | A model small enough for this GPU isn't reliable enough to be trusted with the mouse |
 | 2026-12-26 | Local brain by default, cloud as a switch with the user's own key | Arpit: fully local for now, keep the option |
 | 2026-12-26 | Default model back to qwen2.5:3b (was 1.5b) | Longer chat now matters; 5/5 vs 3/5 tool picks. Pick the 1.5b in Settings if the GPU gets tight |
 | 2026-12-26 | Local model only sees tools that fit the message; confirmations written in code | It made empty promises and got times wrong |

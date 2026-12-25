@@ -487,9 +487,20 @@ pub fn chat(shared: &SharedRef, tx: &Sender<AppEvent>, history: &[Value]) -> Res
     // Personas are isolated: a reply in another character's voice never reaches the model
     // (the 1.5b copies whatever is in the history: Prime saying "Mitron" came from Modi's old lines).
     let persona = shared.lock().map(|s| s.store.prefs.personality.clone()).unwrap_or_default();
-    for m in history.iter().rev().take(10).rev() {
+    let cloud = brain::is_cloud();
+    let mut private = false;
+    for (i, m) in history.iter().enumerate() {
         let role = m["role"].as_str().unwrap_or("user");
         let content = m["content"].as_str().unwrap_or("");
+        // What was on the screen or clipboard stays on this laptop.
+        if role == "user" {
+            private = cloud && crate::assist::reads_private(content, &now);
+        } else if private {
+            continue;
+        }
+        if i + 10 < history.len() {
+            continue;
+        }
         if role == "assistant" && foreign_reply(content, &persona) {
             continue;
         }

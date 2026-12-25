@@ -45,6 +45,12 @@ pub enum Act {
     /// place ("" = your city), tomorrow
     Weather(String, bool),
     News(Option<String>),
+    /// Look at the screen (local vision model) and answer.
+    Look(String),
+    Screenshot,
+    Clipboard,
+    /// Time, weather, tasks, top headline.
+    Brief,
     /// Sum, already worked out: "17 times 23 is 391"
     Calc(String),
     /// Look it up online, answer in a sentence or two.
@@ -239,6 +245,10 @@ fn parse_levels(c: &str, w: &[&str]) -> Option<Act> {
     if w.len() > 9 || ["task", "remind", "list"].iter().any(|x| has(x)) {
         return None;
     }
+    // Two commands in one: leave it to the splitter, or the second half is lost.
+    if has("and") || has("then") || c.contains(", ") {
+        return None;
+    }
     let up = has("up") || has("increase") || has("raise") || has("higher") || has("louder") || has("brighter");
     let down = has("down") || has("decrease") || has("lower") || has("reduce") || has("quieter") || has("dim") || has("dimmer");
     let sound = ["volume", "sound", "audio"].iter().any(|x| has(x));
@@ -328,6 +338,26 @@ fn parse_memory(c: &str) -> Option<Act> {
         .iter()
         .any(|p| c.starts_with(p))
         .then(|| Act::Ask(c.to_string()))
+}
+
+/// Questions about the screen, as a prompt for the vision model.
+fn parse_look(c: &str, w: &[&str]) -> Option<String> {
+    if w.len() > 16 {
+        return None;
+    }
+    let screen = ["on my screen", "on the screen", "at my screen", "at the screen", "at this screen", "on this screen"].iter().any(|p| c.contains(p));
+    let asks = ["what", "whats", "what's", "look", "explain", "read", "describe", "see", "tell", "who", "where", "why", "how", "summarize", "summarise", "translate"]
+        .iter()
+        .any(|v| w.first() == Some(v));
+    if ["what am i looking at", "what do you see", "read my screen", "describe my screen", "look at this", "what's this error", "what is this error", "explain this error",
+        "can you see this", "read this error"]
+        .contains(&c)
+        || screen && asks
+    {
+        let bare = ["what's on my screen", "what is on my screen", "whats on my screen", "look at my screen", "look at this", "what am i looking at", "what do you see", "describe my screen"].contains(&c);
+        return Some(if bare { "What is the user looking at?".into() } else { format!("The user asks: \"{c}\".") });
+    }
+    None
 }
 
 /// "17 times 23", "15 percent of 240", "square root of 144": the small model gets sums wrong.
@@ -468,6 +498,21 @@ fn parse_clause(c: &str) -> Option<Act> {
     if w.len() <= 8 && w.contains(&"battery") && !w.contains(&"buy") && !w.contains(&"remind") && !w.contains(&"add") {
         return Some(Act::Battery);
     }
+    if ["take a screenshot", "take a screen shot", "screenshot", "screenshot this", "capture the screen", "capture my screen"].contains(&c) {
+        return Some(Act::Screenshot);
+    }
+    if ["read my clipboard", "read the clipboard", "what's on my clipboard", "what's in my clipboard", "what did i copy"].contains(&c) {
+        return Some(Act::Clipboard);
+    }
+    if ["brief me", "morning brief", "daily brief", "give me a brief", "give me my briefing", "give me a briefing", "give me the briefing", "good morning", "how's my day looking", "what's my day like",
+        "how does my day look", "catch me up"]
+        .contains(&c)
+    {
+        return Some(Act::Brief);
+    }
+    if let Some(q) = parse_look(c, &w) {
+        return Some(Act::Look(q));
+    }
     if ["system status", "system report", "pc status", "laptop status", "computer status", "how's my laptop", "how is my laptop", "how's my pc",
         "how is my pc", "how's the system", "cpu usage", "ram usage", "memory usage", "status report"]
         .iter()
@@ -585,6 +630,21 @@ fn stop(s: &str) -> String {
 fn run_one(shared: &SharedRef, act: &Act, sure: bool) -> Result<String, String> {
     Ok(match act {
         Act::Calc(s) => s.clone(),
+        Act::Look(q) => return crate::screen::look(q).and_then(Err),
+        Act::Screenshot => {
+            crate::screen::save()?;
+            "Screenshot saved in Pictures, Bell folder".into()
+        }
+        Act::Clipboard => {
+            let t = pc::clipboard()?;
+            let t = t.split_whitespace().collect::<Vec<_>>().join(" ");
+            return Err(match t.chars().count() {
+                0 => "There's no text on the clipboard.".into(),
+                1..=300 => format!("It says: {t}"),
+                _ => format!("It starts with: {}", t.chars().take(300).collect::<String>()),
+            });
+        }
+        Act::Brief => return Err(brief(shared)),
         Act::Play(q, yt) => {
             if *yt {
                 pc::shell_open(&format!("https://www.youtube.com/results?search_query={}", crate::web::encode(q)))?;
@@ -719,6 +779,52 @@ fn run_one(shared: &SharedRef, act: &Act, sure: bool) -> Result<String, String> 
     })
 }
 
+fn brief(shared: &SharedRef) -> String {
+    let lt = crate::win::local_now();
+    let mut out = vec![crate::clock::now_prefix(lt.hour, lt.minute, false)];
+    let (city, web, tasks, rems) = match shared.lock() {
+        Ok(s) => {
+            let today = lt.date();
+            let mut t: Vec<_> = s.store.tasks.iter().filter(|t| !t.done && t.due.as_deref().is_none_or(|d| d <= today.as_str())).collect();
+            t.sort_by_key(|t| std::cmp::Reverse(t.priority));
+            let mut r: Vec<(String, String)> = s
+                .store
+                .reminders
+                .iter()
+                .filter(|r| r.enabled && (r.kind == "daily" || r.kind == "once" && r.date.as_deref() == Some(today.as_str())))
+                .filter_map(|r| Some((r.time.clone()?, r.text.clone())))
+                .filter(|(t, _)| crate::store::parse_hm(t).is_some_and(|m| m >= lt.minutes_of_day()))
+                .collect();
+            r.sort();
+            (s.store.prefs.city.clone(), s.store.prefs.web, t.iter().map(|t| t.title.clone()).collect::<Vec<_>>(), r)
+        }
+        Err(_) => return "I'm busy, try again.".into(),
+    };
+    // Weather and news side by side, and a brief without them when offline.
+    if web {
+        let w = std::thread::spawn(move || if city.is_empty() { None } else { crate::web::weather(&city, false).ok() });
+        let n = crate::web::top_headline();
+        out.extend(w.join().ok().flatten());
+        out.push(tasks_line(&tasks, &rems));
+        out.extend(n.map(|h| format!("In the news: {h}.")));
+    } else {
+        out.push(tasks_line(&tasks, &rems));
+    }
+    out.join(" ")
+}
+
+fn tasks_line(tasks: &[String], rems: &[(String, String)]) -> String {
+    let mut s = match tasks.len() {
+        0 => "Nothing on your list for today.".to_string(),
+        1 => format!("One task today: {}.", tasks[0]),
+        n => format!("{n} tasks today, starting with {}.", tasks[..n.min(3)].join(", ")),
+    };
+    if let Some((t, r)) = rems.first() {
+        s.push_str(&format!(" Next reminder at {}: {}.", crate::clock::hm_12(t), r.trim_end_matches(['.', '!'])));
+    }
+    s
+}
+
 /// Laptop timer, or the robot's when it's online.
 pub fn timer_cmd(shared: &SharedRef, path: &str, action: &str, secs: u64) -> Result<String, String> {
     let body = json!({ "action": action, "seconds": secs });
@@ -735,6 +841,11 @@ pub fn timer_cmd(shared: &SharedRef, path: &str, action: &str, secs: u64) -> Res
         (_, "start") => format!("{}{} running", what[..1].to_uppercase(), &what[1..]),
         _ => "Done".into(),
     })
+}
+
+/// Did this message have Bell read out the screen or the clipboard? Those answers never go to a cloud brain.
+pub fn reads_private(text: &str, now: &Now) -> bool {
+    parse(text, now).is_some_and(|v| v.iter().any(|s| matches!(s, Step::Act(Act::Look(_) | Act::Clipboard))))
 }
 
 /// Handles `text` if it's an answer to "are you sure?" or an assistant command.
@@ -848,6 +959,20 @@ mod tests {
         let v = parse("volume 30, then open youtube and remind me to stretch at 6 pm", &now()).unwrap();
         assert_eq!(v.len(), 3);
         assert!(matches!(v[2], Step::Cmds(_)));
+    }
+
+    #[test]
+    fn eyes_and_brief() {
+        assert_eq!(one("What's on my screen?"), Some(Act::Look("What is the user looking at?".into())));
+        assert!(matches!(one("explain the error on my screen"), Some(Act::Look(q)) if q.contains("explain the error")));
+        assert_eq!(parse("turn the volume up a bit, open spotify", &now()).unwrap(), vec![Step::Act(Act::VolStep(5)), Step::Act(Act::Open("spotify".into()))]);
+        assert!(reads_private("what's on my screen?", &now()) && reads_private("volume 20 and read my clipboard", &now()));
+        assert!(!reads_private("open spotify", &now()) && !reads_private("I had a good day", &now()));
+        assert_eq!(one("take a screenshot"), Some(Act::Screenshot));
+        assert_eq!(one("good morning"), Some(Act::Brief));
+        assert_eq!(one("dim the screen"), Some(Act::BrightStep(-15)));
+        assert!(parse("change the screen to clock", &now()).is_none());
+        assert_eq!(tasks_line(&["A".into(), "B".into()], &[("18:00".into(), "stretch".into())]), "2 tasks today, starting with A, B. Next reminder at 6 PM: stretch.");
     }
 
     #[test]

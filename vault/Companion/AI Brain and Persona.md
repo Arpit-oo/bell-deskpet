@@ -20,6 +20,13 @@ Back to [[Companion]] · Code: `companion/src/ai.rs`, `prime.rs`, `hype.rs`
 - Swearing in a reply → a line from the persona's pack instead (`is_foul`; the 3b swore in the Modi persona).
 - Reply length: `prefs.talk_len` normal = up to 4 sentences / 420 characters, short = 2 / 170.
 
+## Seeing the screen (`screen.rs`)
+
+- Smallest installed Ollama model with the `vision` capability. The picture stays in memory and is **never sent to a cloud brain**, even with cloud on.
+  Bell's spoken answer about the screen or clipboard is also left out of the chat history a cloud brain gets (`assist::reads_private`).
+- Only when asked; the model unloads after a minute to give the voice its GPU memory back.
+- The answer is only spoken: it can't trigger actions, so text on a web page can't give Bell orders.
+
 ## Brain (older notes)
 
 - **Commands first, no LLM:** `commands.rs` parses tasks, reminders, habits and list questions on the CPU (instant, works the same every time). See [[Talking to Bell]].
