@@ -54,10 +54,11 @@ pub fn related(question: &str, text: &str) -> bool {
     overlap(&words(question), text) > 0
 }
 
-/// Facts worth showing the model for this message: everything when there are few, else the related + newest.
+/// Facts worth showing the model for this message. Only related ones: given everything, it worked
+/// a sister's love of mangoes into exam advice.
 pub fn relevant(facts: &[Fact], text: &str, n: usize) -> Vec<String> {
     let q = words(text);
-    let mut v: Vec<(usize, usize, &Fact)> = facts.iter().enumerate().map(|(i, f)| (overlap(&q, &f.text), i, f)).collect();
+    let mut v: Vec<(usize, usize, &Fact)> = facts.iter().enumerate().map(|(i, f)| (overlap(&q, &f.text), i, f)).filter(|(o, _, _)| *o > 0).collect();
     v.sort_by_key(|(o, i, _)| std::cmp::Reverse((*o, *i)));
     v.into_iter().take(n).map(|(_, _, f)| f.text.clone()).collect()
 }
@@ -112,6 +113,7 @@ mod tests {
         assert!(find(&f, "when is my exam").is_none());
         assert!(find(&f, "where is my car").is_none());
         assert_eq!(relevant(&f, "birthday gift ideas", 1), ["my sister's birthday is March 4"]);
+        assert!(relevant(&f, "i am scared about my exam", 5).is_empty());
     }
 
     #[test]

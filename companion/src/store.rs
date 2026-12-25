@@ -105,6 +105,20 @@ pub struct Prefs {
     /// Your city for the weather ("" = ask).
     #[serde(default)]
     pub city: String,
+    /// "local" (Ollama on this laptop) | "cloud" (your own key, see `brain.rs`).
+    #[serde(default = "default_brain")]
+    pub brain: String,
+    /// Ollama model, "" = best one installed.
+    #[serde(default)]
+    pub brain_model: String,
+    /// OpenAI-compatible address and model for the cloud brain.
+    #[serde(default)]
+    pub cloud_base: String,
+    #[serde(default)]
+    pub cloud_model: String,
+    /// How much Bell says: "short" | "normal".
+    #[serde(default = "default_talk_len")]
+    pub talk_len: String,
     /// Weather, news and look-ups may use the internet.
     #[serde(default = "yes_pref")]
     pub web: bool,
@@ -112,6 +126,12 @@ pub struct Prefs {
 
 fn default_face_size() -> String {
     "big".into()
+}
+fn default_brain() -> String {
+    "local".into()
+}
+fn default_talk_len() -> String {
+    "normal".into()
 }
 fn default_volume() -> u8 {
     100
@@ -155,6 +175,11 @@ impl Default for Prefs {
             dnd: false,
             city: String::new(),
             web: true,
+            brain: default_brain(),
+            brain_model: String::new(),
+            cloud_base: String::new(),
+            cloud_model: String::new(),
+            talk_len: default_talk_len(),
         }
     }
 }

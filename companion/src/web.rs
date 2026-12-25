@@ -232,9 +232,14 @@ fn wikipedia(q: &str) -> Result<Vec<String>, String> {
 
 /// Short text snippets about `q`, best first.
 pub fn search(q: &str) -> Result<Vec<String>, String> {
+    // Both at once: Wikipedia states facts plainly, web results are fresher.
+    let q2 = q.to_string();
+    let wiki = std::thread::spawn(move || wikipedia(&q2));
     let mut out = get_text(&format!("https://html.duckduckgo.com/html/?q={}", encode(q))).map(|h| ddg_snippets(&h, 4)).unwrap_or_default();
-    if out.len() < 2 {
-        out.extend(wikipedia(q)?);
+    match wiki.join().unwrap_or_else(|_| Err("Wikipedia lookup failed".into())) {
+        Ok(w) => out.extend(w),
+        Err(e) if out.is_empty() => return Err(e),
+        Err(_) => {}
     }
     if out.is_empty() {
         return Err(format!("I found nothing about {q}."));

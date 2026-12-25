@@ -45,6 +45,8 @@ pub enum Act {
     /// place ("" = your city), tomorrow
     Weather(String, bool),
     News(Option<String>),
+    /// Sum, already worked out: "17 times 23 is 391"
+    Calc(String),
     /// Look it up online, answer in a sentence or two.
     Search(String),
     City(String),
@@ -328,6 +330,49 @@ fn parse_memory(c: &str) -> Option<Act> {
         .then(|| Act::Ask(c.to_string()))
 }
 
+/// "17 times 23", "15 percent of 240", "square root of 144": the small model gets sums wrong.
+fn parse_calc(c: &str) -> Option<Act> {
+    let c = ["what is ", "what's ", "whats ", "how much is ", "calculate ", "work out "].iter().fold(c, |c, p| c.strip_prefix(p).unwrap_or(c));
+    let c = c.trim_end_matches(" equal").trim_end_matches(" equals");
+    let num = |s: &str| -> Option<f64> {
+        let s = s.trim().replace(',', "");
+        s.parse::<f64>().ok().filter(|n| n.is_finite()).or_else(|| {
+            let w: Vec<&str> = s.split(' ').collect();
+            match w.as_slice() {
+                ["a" | "an"] => None,
+                [a] => num_word(a).map(f64::from),
+                [a, b] => Some((num_word(a).filter(|n| *n >= 20 && n % 10 == 0)? + num_word(b).filter(|n| *n < 10)?) as f64),
+                _ => None,
+            }
+        })
+    };
+    let show = |x: f64| {
+        let r = (x * 1000.0).round() / 1000.0;
+        if r == r.trunc() && r.abs() < 1e15 { format!("{}", r as i64) } else { format!("{r}") }
+    };
+    if let Some(n) = c.strip_prefix("the square root of ").or(c.strip_prefix("square root of ")).and_then(num).filter(|n| *n >= 0.0) {
+        return Some(Act::Calc(format!("The square root of {} is {}", show(n), show(n.sqrt()))));
+    }
+    if let Some(n) = c.strip_suffix(" squared").and_then(num) {
+        return Some(Act::Calc(format!("{} squared is {}", show(n), show(n * n))));
+    }
+    for (sep, word) in [(" percent of ", "percent of"), ("% of ", "percent of"), (" divided by ", "divided by"), (" / ", "divided by"), (" multiplied by ", "times"),
+                        (" times ", "times"), (" x ", "times"), (" * ", "times"), (" into ", "times"), (" plus ", "plus"), (" + ", "plus"), (" minus ", "minus")] {
+        let Some((a, b)) = c.split_once(sep) else { continue };
+        let (a, b) = (num(a)?, num(b)?);
+        let r = match word {
+            "percent of" => a / 100.0 * b,
+            "divided by" if b == 0.0 => return Some(Act::Calc("Nothing divides by zero".into())),
+            "divided by" => a / b,
+            "times" => a * b,
+            "plus" => a + b,
+            _ => a - b,
+        };
+        return Some(Act::Calc(format!("{} {word} {} is {}", show(a), show(b), show(r))));
+    }
+    None
+}
+
 fn parse_web(c: &str, w: &[&str]) -> Option<Act> {
     if w.len() > 25 || w.contains(&"remind") || w.contains(&"task") {
         return None;
@@ -359,6 +404,13 @@ fn parse_web(c: &str, w: &[&str]) -> Option<Act> {
     for p in ["news about ", "news on ", "any news about ", "any news on ", "what's the news on ", "what's the news about ", "what's the latest on ", "latest news on ", "latest news about ", "headlines about "] {
         if let Some(r) = c.strip_prefix(p) {
             return Some(Act::News(Some(r.to_string())));
+        }
+    }
+    // "who won the 2023 world cup, check online"
+    for t in [" check online", " look it up", " search online", " search it", " google it", " look it up online", " search the web", " check the internet"] {
+        if let Some(q) = c.strip_suffix(t) {
+            let q = q.trim_end_matches([',', '.', '?', ' ']).trim_end_matches(" and").trim_end_matches(" can you").trim_end_matches([',', '.', '?', ' ']);
+            return (q.split_whitespace().count() >= 2).then(|| Act::Search(q.to_string()));
         }
     }
     // Songs and videos
@@ -423,7 +475,7 @@ fn parse_clause(c: &str) -> Option<Act> {
     {
         return Some(Act::Status);
     }
-    if let Some(a) = parse_timer(c, &w).or_else(|| parse_levels(c, &w)).or_else(|| parse_media(c)).or_else(|| parse_web(c, &w)) {
+    if let Some(a) = parse_timer(c, &w).or_else(|| parse_levels(c, &w)).or_else(|| parse_media(c)).or_else(|| parse_calc(c)).or_else(|| parse_web(c, &w)) {
         return Some(a);
     }
     for (p, open) in [("open up ", true), ("open ", true), ("launch ", true), ("close ", false), ("quit ", false), ("exit ", false)] {
@@ -456,6 +508,14 @@ fn steps(s: &str, now: &Now, depth: u8) -> Option<Vec<Step>> {
     if let Some(a) = parse_clause(c) {
         return Some(vec![Step::Act(a)]);
     }
+    // "I need to finish my assignment tomorrow, put it down" is a task said like a person.
+    for t in [" put it down", " put that down", " add it", " add that", " write it down", " note it down", " add it to my list", " put it on my list", " add that to my list"] {
+        let Some(r) = c.strip_suffix(t) else { continue };
+        let r = r.trim_end_matches([',', '.', ' ']);
+        if let Some(x) = ["i need to ", "i have to ", "i've got to ", "i gotta ", "i must ", "i should "].iter().find_map(|p| r.strip_prefix(p)) {
+            return commands::parse(&format!("add a task to {x}"), now).map(|c| vec![Step::Cmds(c)]);
+        }
+    }
     if depth > 0 {
         // Something of ours joined to anything else we understand.
         for (a, b) in split_first(s) {
@@ -477,7 +537,7 @@ pub fn parse(text: &str, now: &Now) -> Option<Vec<Step>> {
     let s = commands::normalize(text);
     // Lists and habits first ("what are my habits"), then "what's my ..." from memory.
     let v = steps(&s, now, 4).or_else(|| parse_memory(commands::strip_fillers(&s)).map(|a| vec![Step::Act(a)]))?;
-    v.iter().any(|x| matches!(x, Step::Act(_))).then_some(v)
+    (v.iter().any(|x| matches!(x, Step::Act(_))) || commands::parse(&s, now).is_none()).then_some(v)
 }
 
 /// "Mute the laptop": `wake.rs` must not take it as "Bell, be quiet".
@@ -493,7 +553,7 @@ pub fn is_command_word(text: &str) -> bool {
 // ---------------------------------------------------------------- doing
 
 /// "Opening Spotify" -> "Opening Spotify, friend."
-fn flavour(persona: &str, s: &str) -> String {
+pub(crate) fn flavour(persona: &str, s: &str) -> String {
     match persona {
         "prime" => format!("{s}, friend."),
         "allmight" => format!("{s}, young man!"),
@@ -524,6 +584,7 @@ fn stop(s: &str) -> String {
 
 fn run_one(shared: &SharedRef, act: &Act, sure: bool) -> Result<String, String> {
     Ok(match act {
+        Act::Calc(s) => s.clone(),
         Act::Play(q, yt) => {
             if *yt {
                 pc::shell_open(&format!("https://www.youtube.com/results?search_query={}", crate::web::encode(q)))?;
@@ -548,7 +609,7 @@ fn run_one(shared: &SharedRef, act: &Act, sure: bool) -> Result<String, String> 
         Act::Search(q) => {
             web_prefs(shared)?;
             let found = crate::web::search(q)?;
-            return Err(crate::ai::answer_from(shared, q, &found));
+            return Err(crate::ai::answer_from(q, &found));
         }
         Act::City(c) => {
             let mut sh = shared.lock().map_err(|_| "I'm busy, try again.")?;
@@ -801,9 +862,22 @@ mod tests {
         assert_eq!(one("look up the height of mount everest"), Some(Act::Search("the height of mount everest".into())));
         assert_eq!(one("who is Alan Turing?"), Some(Act::Search("who is alan turing".into())));
         assert_eq!(one("remember that I like tea and open windows"), Some(Act::Remember("i like tea and open windows".into())));
+        assert_eq!(one("who won the 2023 cricket world cup, check online"), Some(Act::Search("who won the 2023 cricket world cup".into())));
+        let calc = |s: &str| match one(s) {
+            Some(Act::Calc(r)) => r,
+            o => panic!("{s}: {o:?}"),
+        };
+        assert_eq!(calc("What's 17 times 23?"), "17 times 23 is 391");
+        assert_eq!(calc("what is 15 percent of 240"), "15 percent of 240 is 36");
+        assert_eq!(calc("forty five divided by 2"), "45 divided by 2 is 22.5");
+        assert_eq!(calc("square root of 144"), "The square root of 144 is 12");
+        assert_eq!(calc("5 divided by 0"), "Nothing divides by zero");
+        assert!(parse("how many times did it rain", &now()).is_none());
         assert_eq!(one("where did I park?"), Some(Act::Ask("where did i park".into())));
         assert_eq!(one("my city is Pune"), Some(Act::City("pune".into())));
         assert_eq!(one("forget everything"), Some(Act::ForgetAll));
+        let v = parse("I need to finish my DBMS assignment tomorrow, put it down", &now()).unwrap();
+        assert_eq!(v, vec![Step::Cmds(vec![commands::Cmd::Task { title: "finish my dbms assignment".into(), due: Some("2026-12-27".into()) }])]);
         assert!(parse("remember to buy milk", &now()).is_none());
         assert!(parse("what are my habits", &now()).is_none());
         assert!(parse("what's on my list", &now()).is_none());
