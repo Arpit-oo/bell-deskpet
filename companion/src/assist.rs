@@ -12,6 +12,7 @@ use std::time::{Duration, Instant};
 use serde_json::json;
 
 use crate::commands::{self, num_word, Now};
+use crate::desk::{self, WinOp};
 use crate::pc::{self, Power};
 use crate::server::{AppEvent, SharedRef};
 use crate::timers;
@@ -31,6 +32,12 @@ pub enum Act {
     Power(Power),
     CancelPower,
     ShowDesktop,
+    /// app name, "" = the window you're in
+    Window(WinOp, String),
+    /// Type this where the cursor is.
+    Type(String),
+    Folder(&'static str),
+    FindFile(String),
     Status,
     Battery,
     /// path, action, seconds (robot-style command)
@@ -425,7 +432,7 @@ fn parse_web(c: &str, w: &[&str]) -> Option<Act> {
         return Some(Act::Weather(place, w.contains(&"tomorrow")));
     }
     // News
-    if ["news", "the news", "headlines", "the headlines", "what's the news", "whats the news", "what is the news", "what's in the news", "tell me the news", "read the news",
+    if ["news", "the news", "headlines", "the headlines", "what's the news", "whats the news", "what is the news", "what's in the news", "what is in the news", "tell me the news", "read the news",
         "read me the news", "any news", "what's happening in the world", "top stories", "latest news", "today's news", "what's the latest news", "give me the news", "give me the headlines", "what are the headlines"]
         .contains(&c.trim_end_matches(" today"))
     {
@@ -523,6 +530,9 @@ fn parse_clause(c: &str) -> Option<Act> {
     if let Some(a) = parse_timer(c, &w).or_else(|| parse_levels(c, &w)).or_else(|| parse_media(c)).or_else(|| parse_calc(c)).or_else(|| parse_web(c, &w)) {
         return Some(a);
     }
+    if let Some(a) = parse_desk(c) {
+        return Some(a);
+    }
     for (p, open) in [("open up ", true), ("open ", true), ("launch ", true), ("close ", false), ("quit ", false), ("exit ", false)] {
         if let Some(r) = c.strip_prefix(p) {
             // Long ones are sentences ("open the door to new ideas"), not app names.
@@ -530,6 +540,67 @@ fn parse_clause(c: &str) -> Option<Act> {
             if (1..=4).contains(&r.split_whitespace().count()) && !["it", "that", "this", "a ", "an "].iter().any(|x| r == x.trim() || (x.ends_with(' ') && r.starts_with(x))) {
                 return Some(if open { Act::Open(r.to_string()) } else { Act::Close(r.to_string()) });
             }
+        }
+    }
+    None
+}
+
+/// Windows, folders, files, dictation.
+fn parse_desk(c: &str) -> Option<Act> {
+    if ["close this window", "close this", "close the window", "close the current window", "close current window"].contains(&c) {
+        return Some(Act::Window(WinOp::Close, String::new()));
+    }
+    for p in ["type out ", "type ", "dictate "] {
+        if let Some(r) = c.strip_prefix(p) {
+            return Some(Act::Type(r.to_string()));
+        }
+    }
+    for p in ["open up ", "open ", "show me ", "show "] {
+        if let Some(f) = c.strip_prefix(p).and_then(desk::folder) {
+            return Some(Act::Folder(f));
+        }
+    }
+    for p in ["find the file called ", "find a file called ", "find the file named ", "find the file ", "find my file ", "find file ", "where is the file ", "where's the file ", "search for the file ", "look for the file "] {
+        if let Some(r) = c.strip_prefix(p) {
+            return Some(Act::FindFile(r.to_string()));
+        }
+    }
+    // "find my resume file"
+    if let Some(r) = c.strip_prefix("find my ").or(c.strip_prefix("find the ")).and_then(|r| r.strip_suffix(" file").or(r.strip_suffix(" document"))) {
+        return Some(Act::FindFile(r.to_string()));
+    }
+    // "" for "this", None for something that isn't an app name.
+    let app = |r: &str| -> Option<String> {
+        let r = r.trim_start_matches("the ").trim_start_matches("my ");
+        let r = r.trim_end_matches(" window").trim_end_matches(" app").trim();
+        match r {
+            "this" | "it" | "window" | "current" | "that" => Some(String::new()),
+            _ => (!r.is_empty() && r.split(' ').count() <= 4).then(|| r.to_string()),
+        }
+    };
+    for (p, op) in [("minimize ", WinOp::Minimize), ("minimise ", WinOp::Minimize), ("maximize ", WinOp::Maximize), ("maximise ", WinOp::Maximize)] {
+        if let Some(r) = c.strip_prefix(p) {
+            return app(r).map(|a| Act::Window(op, a));
+        }
+    }
+    for p in ["snap ", "move ", "put "] {
+        let Some(r) = c.strip_prefix(p) else { continue };
+        for (s, op) in [("left", WinOp::Left), ("right", WinOp::Right)] {
+            for tail in [format!(" on the {s} side"), format!(" to the {s} side"), format!(" on the {s}"), format!(" to the {s}"), format!(" {s}")] {
+                if let Some(r) = r.strip_suffix(tail.as_str()) {
+                    return app(r).map(|a| Act::Window(op, a));
+                }
+            }
+        }
+    }
+    // The robot's own screens ("switch to clock", "switch to the music screen") stay with `commands.rs`.
+    for p in ["switch to ", "switch over to ", "bring up ", "focus on the window "] {
+        if let Some(r) = c.strip_prefix(p) {
+            let robot = ["face", "faces", "music", "clock", "focus", "life", "auto", "screen", "view", "eyes", "style", "mode", "voice", "character", "themed", "classic", "theme", "persona"];
+            if r.split(' ').any(|w| robot.contains(&w)) || r.split(' ').count() > 4 {
+                return None;
+            }
+            return app(r).filter(|a| !a.is_empty()).map(|a| Act::Window(WinOp::Focus, a));
         }
     }
     None
@@ -549,6 +620,10 @@ fn steps(s: &str, now: &Now, depth: u8) -> Option<Vec<Step>> {
     // A fact may hold anything ("remember that I like tea and coffee"): never split it.
     if REMEMBER.iter().any(|p| c.starts_with(p)) {
         return parse_memory(c).map(|a| vec![Step::Act(a)]);
+    }
+    // Same for dictation.
+    if ["type ", "dictate "].iter().any(|p| c.starts_with(p)) {
+        return parse_desk(c).map(|a| vec![Step::Act(a)]);
     }
     if let Some(a) = parse_clause(c) {
         return Some(vec![Step::Act(a)]);
@@ -767,6 +842,26 @@ fn run_one(shared: &SharedRef, act: &Act, sure: bool) -> Result<String, String> 
             pc::show_desktop();
             "There's your desktop".into()
         }
+        Act::Window(op, app) => {
+            let n = desk::window(*op, app)?;
+            match op {
+                WinOp::Focus => format!("Here's {n}"),
+                WinOp::Minimize => format!("{n} is down"),
+                WinOp::Close => format!("Closing {}", n.to_lowercase()),
+                WinOp::Maximize => format!("{n} is full size"),
+                WinOp::Left => format!("{n} is on the left"),
+                WinOp::Right => format!("{n} is on the right"),
+            }
+        }
+        Act::Type(t) => {
+            desk::type_text(t)?;
+            "Typed it".into()
+        }
+        Act::Folder(f) => {
+            desk::open_folder(f)?;
+            format!("Opening {f}")
+        }
+        Act::FindFile(q) => format!("Found {}, it's selected for you", desk::find_file(q)?),
         Act::Status => return Err(pc::status_line()),
         Act::Battery => return Err(pc::battery_line()),
         Act::TimerHowLong => return Err("For how long? Say something like 10 minute timer.".into()),
@@ -867,7 +962,7 @@ pub fn handle(shared: &SharedRef, tx: &Sender<AppEvent>, text: &str, now: &Now) 
     let mut steps = parse(text, now)?;
     match steps.as_mut_slice() {
         // Keep the capitals of names: the command is parsed in lower case, the fact is the message's tail.
-        [Step::Act(Act::Remember(t))] => {
+        [Step::Act(Act::Remember(t) | Act::Type(t))] => {
             let n = t.split_whitespace().count();
             let orig: Vec<&str> = text.split_whitespace().collect();
             let tail = orig[orig.len().saturating_sub(n)..].join(" ");
@@ -959,6 +1054,44 @@ mod tests {
         let v = parse("volume 30, then open youtube and remind me to stretch at 6 pm", &now()).unwrap();
         assert_eq!(v.len(), 3);
         assert!(matches!(v[2], Step::Cmds(_)));
+    }
+
+    #[test]
+    fn the_desktop() {
+        let win = |op, a: &str| Some(Act::Window(op, a.into()));
+        assert_eq!(one("switch to chrome"), win(WinOp::Focus, "chrome"));
+        assert_eq!(one("minimize this window"), win(WinOp::Minimize, ""));
+        assert_eq!(one("put chrome on the left"), win(WinOp::Left, "chrome"));
+        assert_eq!(one("snap this to the right side"), win(WinOp::Right, ""));
+        assert_eq!(one("open my downloads folder"), Some(Act::Folder("downloads")));
+        assert_eq!(one("find my resume file"), Some(Act::FindFile("resume".into())));
+        assert_eq!(one("Type hello, how are you and see you soon."), Some(Act::Type("hello, how are you and see you soon".into())));
+        assert_eq!(one("close this window"), win(WinOp::Close, ""));
+        assert_eq!(one("minimize everything"), Some(Act::ShowDesktop));
+        // Robot screens and task lists keep their meaning.
+        assert!(parse("switch to the clock", &now()).is_none());
+        assert!(parse("put eggs on my list", &now()).is_none());
+        assert_eq!(parse("put chrome on the left and notepad on the right", &now()), None);
+    }
+
+    /// Phrases exactly as whisper wrote them.
+    #[test]
+    fn as_whisper_writes() {
+        let t = |s: &str| match commands::parse(s, &now()).unwrap().remove(0) {
+            commands::Cmd::Remind { time, date, .. } => (time, date),
+            c => panic!("{c:?}"),
+        };
+        assert_eq!(t("remind me to stretch at 6.30pm"), ("18:30".into(), "2026-12-26".into()));
+        assert_eq!(t("Remind me to stretch at 6.30 p.m."), ("18:30".into(), "2026-12-26".into()));
+        assert_eq!(t("remind me to call mom at 7.45 tomorrow morning."), ("07:45".into(), "2026-12-27".into()));
+        assert_eq!(t("remind me to call mom at 7 45 tomorrow morning"), ("07:45".into(), "2026-12-27".into()));
+        assert_eq!(t("remind me to submit the form by 5 30 p.m. today"), ("17:30".into(), "2026-12-26".into()));
+        assert_eq!(t("set an alarm for 7.15 am"), ("07:15".into(), "2026-12-27".into()));
+        assert_eq!(t("wake me up in 20 minutes"), ("16:00".into(), "2026-12-26".into()));
+        assert_eq!(t("wake me at 6am"), ("06:00".into(), "2026-12-27".into()));
+        assert_eq!(one("\"set a timer for an hour and a half.\""), timer("start", 5400));
+        assert_eq!(one("what is 2.50 plus 1"), Some(Act::Calc("2.5 plus 1 is 3.5".into())));
+        assert_eq!(commands::parse("Mark buy milk is done.", &now()), Some(vec![commands::Cmd::Done { query: "buy milk".into() }]));
     }
 
     #[test]

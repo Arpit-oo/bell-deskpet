@@ -204,7 +204,7 @@ fn window_matches(exe: &str, title: &str, q: &str, app_name: Option<&str>) -> bo
     [Some(q), app_name].into_iter().flatten().map(squash).filter(|w| w.len() >= 2).any(|w| w == stem || w == last || w == full)
 }
 
-fn windows_of(query: &str) -> (String, Vec<HWND>) {
+pub fn windows_of(query: &str) -> (String, Vec<HWND>) {
     use windows_sys::Win32::UI::WindowsAndMessaging::{EnumWindows, IsWindowVisible};
     unsafe extern "system" fn cb(h: HWND, l: LPARAM) -> i32 {
         if IsWindowVisible(h) != 0 {

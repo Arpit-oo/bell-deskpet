@@ -1,6 +1,6 @@
 ---
 tags: [companion, rust]
-updated: 2026-12-26
+updated: 2026-12-27
 ---
 
 # Companion (bell.exe)
@@ -18,6 +18,7 @@ Back to [[00 Home]] · Code: `companion/` · Rust, no Electron, ~50 MB idle
 | `server.rs` | HTTP app + JSON API on 127.0.0.1:7777, proxies `/pet/*` to the robot, `AppEvent` enum |
 | `app.html` | The whole web UI (single file, embedded): Today, Tasks, Ask Bell, Notes, Pet, Settings, Personality |
 | `ai.rs` | Ollama chat + tools, persona prompt, bulk task import, day plan, inbox watcher. See [[AI Brain and Persona]] |
+| `desk.rs` | Windows (switch, snap, minimise, close), typing for you, folders, finding files |
 | `screen.rs` | Screen capture (GDI), local vision model, screenshots |
 | `brain.rs` | Which model answers: Ollama, or an OpenAI-compatible cloud service with fallback to Ollama; key storage |
 | `commands.rs` | Task / reminder / habit / list commands parsed on the CPU, persona-aware replies (Hindi for Modi) |

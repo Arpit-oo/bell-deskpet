@@ -52,7 +52,7 @@ const STARTS: &[&str] = &[
     "todays task", "my task", "task list", "what do i have", "i did ", "i've done ", "ive done ", "did my ", "check off ",
     "tick off ", "new habit", "start a habit", "start the habit", "track ", "my habit", "show ", "switch to ", "go to ",
     "change to ", "change the screen", "display ", "put the ", "use the ", "use your ", "make your ",
-    "original face", "classic face", "character face",
+    "wake me", "set an alarm", "set my alarm", "original face", "classic face", "character face",
 ];
 const FILLERS: &[&str] = &[
     "hey bell", "hi bell", "ok bell", "okay bell", "bell", "ok", "okay", "so", "please", "pls", "can you", "could you",
@@ -65,7 +65,37 @@ pub(crate) fn normalize(text: &str) -> String {
     for (a, b) in [("p.m.", "pm"), ("a.m.", "am"), ("p.m", "pm"), ("a.m", "am"), ("o'clock", ""), ("to-do", "todo"), ("’", "'")] {
         s = s.replace(a, b);
     }
-    s.split_whitespace().collect::<Vec<_>>().join(" ")
+    let s = s.replace(['"', '\u{201c}', '\u{201d}'], "");
+    let w: Vec<&str> = s.split_whitespace().collect();
+    let mut out: Vec<String> = Vec::with_capacity(w.len());
+    let mut skip = false;
+    for (i, x) in w.iter().enumerate() {
+        if std::mem::take(&mut skip) {
+            continue;
+        }
+        // "at 7 45 tomorrow" (but not "at 7 30 minutes later")
+        if let Some(m) = w.get(i + 1).map(|m| m.trim_end_matches([',', '.', '?', '!'])) {
+            let clock = i > 0 && matches!(w[i - 1], "at" | "by" | "around" | "until" | "till") && x.parse::<u32>().is_ok_and(|h| h <= 23);
+            if clock && m.len() == 2 && m.parse::<u32>().is_ok_and(|m| m <= 59) && !w.get(i + 2).is_some_and(|u| u.starts_with("min") || u.starts_with("sec") || u.starts_with("hour")) {
+                out.push(format!("{x}:{}", w[i + 1]));
+                skip = true;
+                continue;
+            }
+        }
+        out.push(dotted_time(x, i.checked_sub(1).map(|p| w[p]), w.get(i + 1).copied()).unwrap_or_else(|| x.to_string()));
+    }
+    out.join(" ")
+}
+
+/// Whisper writes "6:30 pm" as "6.30pm" and "7:45" as "7.45". Only a time when am/pm or "at" says so.
+fn dotted_time(x: &str, before: Option<&str>, after: Option<&str>) -> Option<String> {
+    let core = x.trim_end_matches([',', '.', '?', '!']);
+    let digits = core.trim_end_matches("am").trim_end_matches("pm");
+    let (h, m) = digits.split_once('.')?;
+    let num = |s: &str, max: u32| s.len() <= 2 && s.parse::<u32>().is_ok_and(|n| n <= max);
+    let half = digits.len() < core.len() || after.is_some_and(|a| matches!(a.trim_end_matches([',', '.', '?', '!']), "am" | "pm"));
+    (m.len() == 2 && num(h, 23) && num(m, 59) && (half || matches!(before, Some("at" | "by" | "around" | "until" | "till"))))
+        .then(|| x.replacen('.', ":", 1))
 }
 
 pub(crate) fn strip_fillers(mut c: &str) -> &str {
@@ -614,6 +644,15 @@ fn parse_clause(c: &str, now: &Now) -> Option<Vec<Cmd>> {
     if is_list_q && list_words.iter().any(|w| c.contains(w)) {
         return Some(vec![Cmd::List]);
     }
+    // Alarms are reminders to wake up.
+    for head in ["wake me up ", "wake me ", "set an alarm ", "set my alarm ", "set the alarm ", "alarm "] {
+        if let Some(rest) = c.strip_prefix(head) {
+            let rest = rest.strip_prefix("for ").map(|r| if r.starts_with(|x: char| x.is_ascii_digit()) { format!("at {r}") } else { r.to_string() }).unwrap_or_else(|| rest.to_string());
+            let (_, date, time, every_min, daily, guessed) = when(&rest, now);
+            // No time said: let the brain ask.
+            return (!guessed).then(|| vec![Cmd::Remind { text: "wake up".into(), date, time, every_min, daily, guessed }]);
+        }
+    }
     // Reminders
     for head in ["remind me to ", "remind me ", "set a reminder to ", "set a reminder for ", "set a reminder ", "set reminder to ", "reminder to "] {
         if let Some(rest) = c.strip_prefix(head) {
@@ -626,7 +665,7 @@ fn parse_clause(c: &str, now: &Now) -> Option<Vec<Cmd>> {
     }
     // Done
     if let Some(r) = c.strip_prefix("mark ") {
-        for s in [" as done", " as complete", " as completed", " as finished", " done", " complete", " completed", " finished"] {
+        for s in [" as done", " is done", " as complete", " as completed", " as finished", " done", " complete", " completed", " finished"] {
             if let Some(q) = r.strip_suffix(s) {
                 return Some(vec![Cmd::Done { query: q.trim().to_string() }]);
             }
