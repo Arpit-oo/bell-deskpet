@@ -1,6 +1,6 @@
 ---
 tags: [companion, ai, persona]
-updated: 2026-12-26
+updated: 2026-12-27
 ---
 
 # AI Brain and Persona
@@ -13,6 +13,7 @@ Back to [[Companion]] · Code: `companion/src/ai.rs`, `prime.rs`, `hype.rs`
   Measured: 3b chose the right tool 5/5 vs 3/5 for the 1.5b, still ~0.5 s a reply.
 - **Cloud (optional):** any OpenAI-compatible service (`prefs.cloud_base`, `cloud_model`). Sends the chat, current app and song, plus the tasks and facts that fit the message.
   Mic audio and the voice stay local. Key: `%APPDATA%\deskpet\cloud.key`, DPAPI, tied to that address, https only. Any failure → the local model answers. Pasted lists are always local.
+- **Warm-up (`brain::warm`):** at start, and when you begin talking after 45 minutes. Must use the same `num_ctx` as a chat: without it Ollama loaded the model twice and the first reply took 9.7 s instead of 1.1 s.
 - **Tools per message:** the local model is only offered tools the message talks about (`wanted`). With all of them it promised things without doing them.
 - **Actions are confirmed in code**, not by the model. "I'll add that for you" with no tool call → pushed once, then Bell says it didn't manage it (`promises`).
 - **No closing, power or forgetting** through the model. After a web search it gets no tools at all.

@@ -70,6 +70,28 @@ pub fn local_model() -> String {
 }
 
 /// The local brain is up and has a usable model.
+/// Loads the local model in the background if Ollama has let it go (it does after an hour), so the
+/// wait happens while you're still speaking. Same context size as a chat, or it would load twice.
+pub fn warm() {
+    static AT: Mutex<Option<std::time::Instant>> = Mutex::new(None);
+    if is_cloud() {
+        return;
+    }
+    if let Ok(mut t) = AT.lock() {
+        if t.is_some_and(|t| t.elapsed() < Duration::from_secs(45 * 60)) {
+            return;
+        }
+        *t = Some(std::time::Instant::now());
+    }
+    std::thread::spawn(|| {
+        if local_ready() {
+            let body = json!({ "model": local_model(), "prompt": "", "keep_alive": "60m", "options": { "num_ctx": 4096, "num_thread": 4 } });
+            let ok = agent(300).post(&format!("{OLLAMA}/api/generate")).send_json(body).is_ok();
+            crate::log(if ok { "local brain warmed up" } else { "local brain didn't load" });
+        }
+    });
+}
+
 pub fn local_ready() -> bool {
     pulled_models().is_some_and(|h| choose(&h, &conf().local_model).is_some())
 }

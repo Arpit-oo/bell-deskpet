@@ -1,6 +1,6 @@
 [package]
 name = "bell"
-version = "0.5.0"
+version = "0.6.0"
 edition = "2021"
 description = "Bell: desktop pet overlay + companion for the ESP32 desk pet"
 
@@ -54,7 +54,7 @@ features = [
 ]
 
 [profile.release]
-opt-level = "z"
+opt-level = 3 # the pet is drawn on the CPU: "z" cost 62% of a core idle, 3 costs 12%
 lto = true
 codegen-units = 1
 strip = true

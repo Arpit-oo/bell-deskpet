@@ -892,12 +892,7 @@ pub fn inbox_path() -> std::path::PathBuf {
 
 pub fn spawn_inbox_watcher(shared: SharedRef, tx: Sender<AppEvent>) {
     // Load the model in the background so the first question isn't a 2-minute wait.
-    std::thread::spawn(|| {
-        if brain::local_ready() {
-            let _ = brain::agent(300).post(&format!("{}/api/generate", brain::OLLAMA)).send_json(json!({ "model": brain::local_model(), "keep_alive": "60m" }));
-            crate::log("local brain warmed up");
-        }
-    });
+    brain::warm();
     std::thread::spawn(move || {
         let p = inbox_path();
         if !p.exists() {

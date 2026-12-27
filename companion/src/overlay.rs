@@ -1582,6 +1582,8 @@ impl Pet {
             14.0
         } else if self.appear <= 0.0 {
             66.0
+        } else if crate::win::idle_ms() > 60_000 {
+            100.0 // nobody at the keyboard: barely move
         } else {
             33.0
         }

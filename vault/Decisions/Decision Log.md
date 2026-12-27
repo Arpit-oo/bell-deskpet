@@ -9,6 +9,7 @@ Back to [[00 Home]] · Newest first. Add a line for every choice someone might l
 
 | Date | Decision | Why |
 |---|---|---|
+| 2026-12-27 | Release build uses `opt-level = 3`, not `"z"` | Idle CPU with the pet showing: 62% -> 12% of a core. The exe grows from 4.5 to 6 MB and a clean build takes ~3.5 min |
 | 2026-12-27 | No Hindi translation from the local models | Both turned "Monday to Thursday" into other days; a wrong exam date is worse than no answer |
 | 2026-12-27 | Routines only accept steps Bell can do without the model | They run the same way every time |
 | 2026-12-27 | Spoken commands keep whisper's punctuation (`wake::as_said`) | Stripping it turned "6:30 pm" into "6 30 p m" and "15%" into "15" |
