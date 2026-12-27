@@ -19,6 +19,8 @@ Back to [[00 Home]] · Code: `companion/` · Rust, no Electron, ~50 MB idle
 | `app.html` | The whole web UI (single file, embedded): Today, Tasks, Ask Bell, Notes, Pet, Settings, Personality |
 | `ai.rs` | Ollama chat + tools, persona prompt, bulk task import, day plan, inbox watcher. See [[AI Brain and Persona]] |
 | `desk.rs` | Windows (switch, snap, minimise, close), typing for you, folders, finding files |
+| `routines.rs` | "When I say X, do Y": lookup and reserved phrases |
+| `convert.rs` | Units, currencies, random numbers |
 | `screen.rs` | Screen capture (GDI), local vision model, screenshots |
 | `brain.rs` | Which model answers: Ollama, or an OpenAI-compatible cloud service with fallback to Ollama; key storage |
 | `commands.rs` | Task / reminder / habit / list commands parsed on the CPU, persona-aware replies (Hindi for Modi) |

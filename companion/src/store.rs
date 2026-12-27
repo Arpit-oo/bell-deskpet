@@ -61,7 +61,9 @@ pub struct Habit {
     pub nudged_on: Option<String>,
 }
 
+/// A missing field gets its default: it must never cost you the whole file.
 #[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Prefs {
     pub name: String,
     /// prime | allmight | modi | hype | bro | coach | butler | chill | kawaii | cat | dog
@@ -216,6 +218,9 @@ pub struct Store {
     /// "Remember that...", oldest first.
     #[serde(default)]
     pub memories: Vec<Fact>,
+    /// "When I say work mode, ..."
+    #[serde(default)]
+    pub routines: Vec<Routine>,
     /// Finished focus / pomodoro sessions, oldest first.
     #[serde(default)]
     pub focus_log: Vec<crate::focuslog::FocusSession>,
@@ -225,6 +230,13 @@ pub struct Store {
     /// The Locked In session running now.
     #[serde(default)]
     pub lock_open: Option<crate::focuslog::FocusSession>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct Routine {
+    pub id: u64,
+    pub name: String,
+    pub steps: String,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -391,6 +403,13 @@ mod tests {
         assert_eq!(add_days("2026-11-30", 1), "2026-12-01");
         assert_eq!(add_days("2026-01-01", -1), "2025-12-31");
         assert_eq!(add_days("2028-02-28", 1), "2028-02-29");
+    }
+
+    #[test]
+    fn missing_settings_keep_the_rest() {
+        let s: Store = serde_json::from_str(r#"{"prefs":{"name":"X","volume":7},"notes":[{"id":1,"text":"a","at":2}]}"#).unwrap();
+        assert_eq!((s.prefs.name.as_str(), s.prefs.volume, s.notes.len()), ("X", 7, 1));
+        assert!(!s.prefs.personality.is_empty());
     }
 
     #[test]

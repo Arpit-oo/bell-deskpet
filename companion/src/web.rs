@@ -204,6 +204,28 @@ pub fn top_headline() -> Option<String> {
     headlines(&get_text("https://news.google.com/rss?hl=en-IN&gl=IN&ceid=IN:en").ok()?, 1).pop()
 }
 
+/// "What time is it in Tokyo"
+pub fn time_in(city: &str) -> Result<String, String> {
+    let p = locate(city)?;
+    let v = get_json(&format!("https://api.open-meteo.com/v1/forecast?latitude={}&longitude={}&timezone=auto&forecast_days=1&current=is_day", p.lat, p.lon))?;
+    let off = v["utc_offset_seconds"].as_i64().ok_or("I couldn't get the time there.")?;
+    let there = crate::server::unix_now() as i64 + off;
+    let (days, secs) = (there.div_euclid(86_400), there.rem_euclid(86_400));
+    let t = crate::clock::hm_12(&format!("{:02}:{:02}", secs / 3600, secs % 3600 / 60));
+    let (y, m, d) = crate::store::civil_from_days(days);
+    let today = crate::win::local_now().date();
+    let date = format!("{y:04}-{m:02}-{d:02}");
+    Ok(format!("It's {t}{} in {}.", if date == today { "" } else if date > today { " tomorrow" } else { " yesterday" }, p.name))
+}
+
+/// Daily reference rates (frankfurter.dev, no key).
+pub fn money(n: f64, from: &str, to: &str) -> Result<String, String> {
+    let v = get_json(&format!("https://api.frankfurter.dev/v2/rates?base={from}&quotes={to}"))?;
+    let rate = v[0]["rate"].as_f64().ok_or("I couldn't get that exchange rate.")?;
+    let name = crate::convert::money_name;
+    Ok(format!("{} {} is about {} {}.", crate::convert::show(n), name(from), crate::convert::show(n * rate), name(to)))
+}
+
 // ---------------------------------------------------------------- look-ups
 
 fn ddg_snippets(html: &str, n: usize) -> Vec<String> {

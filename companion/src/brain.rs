@@ -233,6 +233,11 @@ pub fn chat(messages: &[Value], tools: Option<&Value>, max: u32) -> Result<Reply
 }
 
 /// Structured output (pasted lists): always local.
+/// Words from the laptop's own model, whatever the cloud switch says. For private text.
+pub fn text_local(messages: &[Value], max: u32) -> Result<String, String> {
+    Ok(local_chat(messages, None, None, max)?["content"].as_str().unwrap_or("").trim().to_string())
+}
+
 pub fn json_local(messages: &[Value], schema: &Value) -> Result<Value, String> {
     local_chat(messages, None, Some(schema), 1500)
 }

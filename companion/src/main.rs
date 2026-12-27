@@ -17,6 +17,7 @@ mod focuslog;
 mod ai;
 mod assist;
 mod commands;
+mod convert;
 mod hindi;
 mod brain;
 mod chars;
@@ -39,6 +40,7 @@ mod memory;
 mod overlay;
 mod pc;
 mod planner;
+mod routines;
 mod screen;
 mod server;
 mod sound;
@@ -274,7 +276,11 @@ fn run(cfg: Config) {
         live: server::Live::default(),
     }));
     let (tx, rx) = std::sync::mpsc::channel::<server::AppEvent>();
-    brain::configure(&shared.lock().unwrap().store.prefs);
+    {
+        let s = shared.lock().unwrap();
+        brain::configure(&s.store.prefs);
+        routines::sync(&s.store.routines);
+    }
     ai::spawn_inbox_watcher(shared.clone(), tx.clone());
     pc::start();
     timers::start(shared.clone(), tx.clone());
