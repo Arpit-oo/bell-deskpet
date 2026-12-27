@@ -70,6 +70,11 @@ Ctrl+Space is deliberately **not used** (Wispr Flow owns it).
 | open my downloads folder / find my resume file | opens the folder; shows the newest matching file selected in Explorer, never opens it |
 | wake me at 6 am / set an alarm for 7:15 | a spoken "wake up" reminder |
 | stop / never mind | Bell stops talking, no reply |
+| when I say work mode, open VS Code and set the volume to 30 | teaches a routine; then just "work mode". "What are my routines", "delete the work mode routine" |
+| take a note: ... / read my notes | the Notes page |
+| summarize / explain / translate what I copied | local model only, even with the cloud brain on. Translates to English, Spanish, French, German, Italian, Portuguese (Hindi came out wrong, so it says no) |
+| 10 miles in km / 30 celsius in fahrenheit / 100 dollars in rupees | worked out in code; daily rates from frankfurter.dev |
+| what time is it in New York / flip a coin / pick a number between 1 and 10 | |
 | what's on my screen / explain the error on my screen | a picture of the monitor you're using goes to a vision model on this laptop (needs `ollama pull qwen3.5:2b`) |
 | take a screenshot | PNG in `Pictures\Bell` |
 | what's on my clipboard | reads the copied text aloud (first 300 characters) |

@@ -38,6 +38,16 @@ pub enum Act {
     Type(String),
     Folder(&'static str),
     FindFile(String),
+    /// phrase, steps ("" = the steps weren't understood)
+    Learn(String, String),
+    Routines,
+    Unlearn(String),
+    Note(String),
+    ReadNotes,
+    /// Do something with the copied text (local model only).
+    ClipAsk(String),
+    TimeIn(String),
+    Money(f64, &'static str, &'static str),
     Status,
     Battery,
     /// path, action, seconds (robot-style command)
@@ -367,22 +377,101 @@ fn parse_look(c: &str, w: &[&str]) -> Option<String> {
     None
 }
 
+/// "45", "2.5", "forty five"
+fn number(s: &str) -> Option<f64> {
+    let s = s.trim().replace(',', "");
+    s.parse::<f64>().ok().filter(|n| n.is_finite()).or_else(|| {
+        let w: Vec<&str> = s.split(' ').collect();
+        match w.as_slice() {
+            ["a" | "an"] => None,
+            [a] => num_word(a).map(f64::from),
+            [a, b] => Some((num_word(a).filter(|n| *n >= 20 && n % 10 == 0)? + num_word(b).filter(|n| *n < 10)?) as f64),
+            _ => None,
+        }
+    })
+}
+
+const NOTE: &[&str] = &["take a note that ", "take a note to ", "take a note ", "make a note that ", "make a note to ", "make a note of ", "make a note ", "note down that ", "note down ",
+    "add a note ", "write a note ", "note that "];
+
+/// Notes, copied text, world clock, conversions, coin and dice.
+fn parse_extras(c: &str, w: &[&str]) -> Option<Act> {
+    if ["read my notes", "read my last note", "what are my notes", "show my notes", "what did i note", "what's in my notes", "read me my notes"].contains(&c) {
+        return Some(Act::ReadNotes);
+    }
+    let copied = ["what i copied", "what i just copied", "my clipboard", "the clipboard", "the copied text", "the text i copied"].iter().any(|p| c.contains(p));
+    if copied && w.len() <= 14 && ["summarize", "summarise", "explain", "translate", "rewrite", "simplify", "fix", "shorten"].iter().any(|v| w.first() == Some(v)) {
+        return Some(Act::ClipAsk(c.to_string()));
+    }
+    for p in ["what time is it in ", "what's the time in ", "whats the time in ", "what is the time in ", "time in ", "current time in ", "what's the current time in "] {
+        if let Some(r) = c.strip_prefix(p) {
+            let r = r.trim_end_matches(" right now").trim_end_matches(" now").trim_start_matches("the ");
+            let place = (1..=4).contains(&r.split_whitespace().count()) && !r.starts_with(|x: char| x.is_ascii_digit()) && !["minute", "hour", "hindi", "morning", "evening"].iter().any(|x| r.contains(x));
+            return place.then(|| Act::TimeIn(r.to_string()));
+        }
+    }
+    if ["flip a coin", "toss a coin", "heads or tails"].contains(&c) {
+        return Some(Act::Calc(if crate::convert::below(2) == 0 { "Heads" } else { "Tails" }.into()));
+    }
+    if ["roll a dice", "roll a die", "roll the dice", "roll dice"].contains(&c) {
+        return Some(Act::Calc(format!("It's a {}", crate::convert::below(6) + 1)));
+    }
+    if let Some((a, b)) = ["pick a number between ", "pick a random number between ", "random number between ", "give me a number between "].iter().find_map(|p| c.strip_prefix(p)).and_then(|r| r.split_once(" and ")) {
+        let (a, b) = (number(a)?, number(b)?);
+        return (a >= 0.0 && b > a && b < 1e12).then(|| Act::Calc(format!("{}", a as u64 + crate::convert::below((b - a) as u64 + 1))));
+    }
+    match crate::convert::parse(c, number)? {
+        crate::convert::Conv::Done(s) => Some(Act::Calc(s)),
+        crate::convert::Conv::Money(n, a, b) => Some(Act::Money(n, a, b)),
+    }
+}
+
+/// Could Bell do this without the model?
+fn runnable(s: &str, now: &Now) -> bool {
+    match parse(s, now) {
+        Some(v) => !v.iter().any(|x| matches!(x, Step::Act(Act::Learn(..) | Act::Unlearn(_) | Act::ForgetAll | Act::Ask(_)))),
+        None => commands::parse(s, now).is_some(),
+    }
+}
+
+/// "when i say work mode, open code and set the volume to 30"
+fn parse_routine(c: &str, now: &Now) -> Option<Act> {
+    if ["what are my routines", "list my routines", "show my routines", "what routines do i have", "my routines"].contains(&c) {
+        return Some(Act::Routines);
+    }
+    for p in ["delete the routine ", "delete my routine ", "remove the routine ", "forget the routine "] {
+        if let Some(r) = c.strip_prefix(p) {
+            return Some(Act::Unlearn(r.to_string()));
+        }
+    }
+    if let Some(r) = c.strip_prefix("delete ").or(c.strip_prefix("delete the ")).and_then(|r| r.strip_suffix(" routine")) {
+        return Some(Act::Unlearn(r.trim_start_matches("the ").trim_start_matches("my ").to_string()));
+    }
+    let r = ["when i say ", "whenever i say ", "if i say "].iter().find_map(|p| c.strip_prefix(p))?;
+    let steps = |s: &str| commands::strip_fillers(s.trim().trim_start_matches("you ").trim_start_matches("you should ")).to_string();
+    // Else the shortest name whose rest Bell can do.
+    let words: Vec<&str> = r.split(' ').collect();
+    let comma = r.split_once(", ").map(|(a, b)| (a.to_string(), steps(b)));
+    let by_word = (1..words.len().min(5)).map(|i| (words[..i].join(" "), steps(&words[i..].join(" "))));
+    // "study time, start a timer": the comma is the border, unless the part before it already holds
+    // a step ("movie time open netflix, volume 60": whisper dropped the first one).
+    let clear = comma.clone().filter(|(n, _)| {
+        let w: Vec<&str> = n.split(' ').collect();
+        !(1..w.len().saturating_sub(1)).any(|i| runnable(&w[i..].join(" "), now))
+    });
+    for (name, s) in clear.into_iter().chain(by_word) {
+        if name.split(' ').count() <= 5 && runnable(&s, now) {
+            return Some(Act::Learn(name.trim_end_matches(',').to_string(), s));
+        }
+    }
+    Some(Act::Learn(comma.map_or_else(|| r.to_string(), |x| x.0), String::new()))
+}
+
 /// "17 times 23", "15 percent of 240", "square root of 144": the small model gets sums wrong.
 fn parse_calc(c: &str) -> Option<Act> {
     let c = ["what is ", "what's ", "whats ", "how much is ", "calculate ", "work out "].iter().fold(c, |c, p| c.strip_prefix(p).unwrap_or(c));
     let c = c.trim_end_matches(" equal").trim_end_matches(" equals");
-    let num = |s: &str| -> Option<f64> {
-        let s = s.trim().replace(',', "");
-        s.parse::<f64>().ok().filter(|n| n.is_finite()).or_else(|| {
-            let w: Vec<&str> = s.split(' ').collect();
-            match w.as_slice() {
-                ["a" | "an"] => None,
-                [a] => num_word(a).map(f64::from),
-                [a, b] => Some((num_word(a).filter(|n| *n >= 20 && n % 10 == 0)? + num_word(b).filter(|n| *n < 10)?) as f64),
-                _ => None,
-            }
-        })
-    };
+    let num = number;
     let show = |x: f64| {
         let r = (x * 1000.0).round() / 1000.0;
         if r == r.trunc() && r.abs() < 1e15 { format!("{}", r as i64) } else { format!("{r}") }
@@ -527,7 +616,7 @@ fn parse_clause(c: &str) -> Option<Act> {
     {
         return Some(Act::Status);
     }
-    if let Some(a) = parse_timer(c, &w).or_else(|| parse_levels(c, &w)).or_else(|| parse_media(c)).or_else(|| parse_calc(c)).or_else(|| parse_web(c, &w)) {
+    if let Some(a) = parse_timer(c, &w).or_else(|| parse_levels(c, &w)).or_else(|| parse_media(c)).or_else(|| parse_calc(c)).or_else(|| parse_extras(c, &w)).or_else(|| parse_web(c, &w)) {
         return Some(a);
     }
     if let Some(a) = parse_desk(c) {
@@ -621,11 +710,30 @@ fn steps(s: &str, now: &Now, depth: u8) -> Option<Vec<Step>> {
     if REMEMBER.iter().any(|p| c.starts_with(p)) {
         return parse_memory(c).map(|a| vec![Step::Act(a)]);
     }
-    // Same for dictation.
+    // Same for notes, routines and dictation.
+    if let Some(r) = NOTE.iter().find_map(|p| c.strip_prefix(p.trim_end()).filter(|r| r.starts_with([' ', ':', ',']))) {
+        return Some(vec![Step::Act(Act::Note(r.trim_start_matches([':', ',', ' ']).to_string()))]);
+    }
+    if let Some(a) = parse_routine(c, now) {
+        return Some(vec![Step::Act(a)]);
+    }
     if ["type ", "dictate "].iter().any(|p| c.starts_with(p)) {
         return parse_desk(c).map(|a| vec![Step::Act(a)]);
     }
-    if let Some(a) = parse_clause(c) {
+    let whole = parse_clause(c);
+    // These match on a few words, so "start a timer and take a note" looks like just a timer.
+    // If both halves are commands, it's two. ("an hour and a half": "a half" isn't one.)
+    // Acts with free text (a search, a song, a message) keep their "and".
+    let loose = matches!(whole, Some(Act::Timer(..) | Act::TimeLeft | Act::Battery | Act::Status | Act::VolSet(_) | Act::VolStep(_) | Act::VolGet | Act::BrightSet(_) | Act::BrightStep(_) | Act::Mute(_) | Act::Weather(..)));
+    if loose && depth > 0 {
+        for (a, b) in split_first(s) {
+            if let (Some(mut x), Some(y)) = (steps(a, now, 0), steps(b, now, depth - 1)) {
+                x.extend(y);
+                return Some(x);
+            }
+        }
+    }
+    if let Some(a) = whole {
         return Some(vec![Step::Act(a)]);
     }
     // "I need to finish my assignment tomorrow, put it down" is a task said like a person.
@@ -667,7 +775,7 @@ pub fn is_system_mute(text: &str) -> bool {
 
 /// One-word commands that are real commands, not just a trailing noise after "Hey Bell".
 pub fn is_command_word(text: &str) -> bool {
-    pending() || parse_clause(commands::strip_fillers(&commands::normalize(text))).is_some()
+    pending() || crate::routines::matching(text).is_some() || parse_clause(commands::strip_fillers(&commands::normalize(text))).is_some()
 }
 
 // ---------------------------------------------------------------- doing
@@ -862,6 +970,69 @@ fn run_one(shared: &SharedRef, act: &Act, sure: bool) -> Result<String, String> 
             format!("Opening {f}")
         }
         Act::FindFile(q) => format!("Found {}, it's selected for you", desk::find_file(q)?),
+        Act::Learn(name, steps) => {
+            if steps.is_empty() {
+                return Err(format!("I can't do those steps for {name} on my own. Try things like: open Spotify and set the volume to 30."));
+            }
+            if crate::routines::reserved(name) {
+                return Err(format!("I need \"{name}\" for myself. Pick another phrase."));
+            }
+            let mut sh = shared.lock().map_err(|_| "I'm busy, try again.")?;
+            let id = sh.store.new_id();
+            let key = crate::routines::squash(name);
+            sh.store.routines.retain(|r| crate::routines::squash(&r.name) != key);
+            sh.store.routines.push(crate::store::Routine { id, name: name.clone(), steps: steps.clone() });
+            sh.store.save();
+            crate::routines::sync(&sh.store.routines);
+            format!("Learned it. Say {name}, and I'll {steps}")
+        }
+        Act::Routines => {
+            let sh = shared.lock().map_err(|_| "I'm busy, try again.")?;
+            let l: Vec<String> = sh.store.routines.iter().map(|r| r.name.clone()).collect();
+            return Err(if l.is_empty() { "None yet. Try: when I say work mode, open Spotify and set the volume to 30.".into() } else { format!("Your routines: {}.", l.join(", ")) });
+        }
+        Act::Unlearn(name) => {
+            let mut sh = shared.lock().map_err(|_| "I'm busy, try again.")?;
+            let (key, n) = (crate::routines::squash(name), sh.store.routines.len());
+            sh.store.routines.retain(|r| crate::routines::squash(&r.name) != key);
+            if sh.store.routines.len() == n {
+                return Err(format!("You don't have a routine called {name}."));
+            }
+            sh.store.save();
+            crate::routines::sync(&sh.store.routines);
+            format!("Deleted {name}")
+        }
+        Act::Note(t) => {
+            if crate::memory::is_secret(t) {
+                return Err("I don't keep passwords, codes or card numbers. Use a password manager for that.".into());
+            }
+            let mut sh = shared.lock().map_err(|_| "I'm busy, try again.")?;
+            let id = sh.store.new_id();
+            sh.store.notes.insert(0, crate::store::Note { id, text: cap(t), at: crate::server::unix_now(), pinned: false });
+            sh.store.notes.truncate(500);
+            sh.store.save();
+            "Noted".into()
+        }
+        Act::ReadNotes => {
+            let sh = shared.lock().map_err(|_| "I'm busy, try again.")?;
+            let l: Vec<String> = sh.store.notes.iter().take(3).map(|n| stop(&n.text.chars().take(160).collect::<String>())).collect();
+            return Err(if l.is_empty() { "No notes yet. Say, take a note, and what to write.".into() } else { l.join(" ") });
+        }
+        Act::ClipAsk(q) => {
+            let t = pc::clipboard()?;
+            if t.trim().is_empty() {
+                return Err("There's no text on the clipboard.".into());
+            }
+            return crate::ai::about_clipboard(q, &t).and_then(Err);
+        }
+        Act::TimeIn(p) => {
+            web_prefs(shared)?;
+            return crate::web::time_in(p).and_then(Err);
+        }
+        Act::Money(n, a, b) => {
+            web_prefs(shared)?;
+            return crate::web::money(*n, a, b).and_then(Err);
+        }
         Act::Status => return Err(pc::status_line()),
         Act::Battery => return Err(pc::battery_line()),
         Act::TimerHowLong => return Err("For how long? Say something like 10 minute timer.".into()),
@@ -940,7 +1111,9 @@ pub fn timer_cmd(shared: &SharedRef, path: &str, action: &str, secs: u64) -> Res
 
 /// Did this message have Bell read out the screen or the clipboard? Those answers never go to a cloud brain.
 pub fn reads_private(text: &str, now: &Now) -> bool {
-    parse(text, now).is_some_and(|v| v.iter().any(|s| matches!(s, Step::Act(Act::Look(_) | Act::Clipboard))))
+    let routine = crate::routines::matching(text).map(|r| r.steps);
+    let text = routine.as_deref().unwrap_or(text);
+    parse(text, now).is_some_and(|v| v.iter().any(|s| matches!(s, Step::Act(Act::Look(_) | Act::Clipboard | Act::ClipAsk(_)))))
 }
 
 /// Handles `text` if it's an answer to "are you sure?" or an assistant command.
@@ -959,10 +1132,14 @@ pub fn handle(shared: &SharedRef, tx: &Sender<AppEvent>, text: &str, now: &Now) 
             None => {} // changed the subject: the question is dropped
         }
     }
-    let mut steps = parse(text, now)?;
+    let routine = crate::routines::matching(text);
+    let mut steps = match &routine {
+        Some(r) => parse(&r.steps, now).or_else(|| commands::parse(&r.steps, now).map(|c| vec![Step::Cmds(c)]))?,
+        None => parse(text, now)?,
+    };
     match steps.as_mut_slice() {
         // Keep the capitals of names: the command is parsed in lower case, the fact is the message's tail.
-        [Step::Act(Act::Remember(t) | Act::Type(t))] => {
+        [Step::Act(Act::Remember(t) | Act::Type(t) | Act::Note(t))] => {
             let n = t.split_whitespace().count();
             let orig: Vec<&str> = text.split_whitespace().collect();
             let tail = orig[orig.len().saturating_sub(n)..].join(" ");
@@ -1051,9 +1228,44 @@ mod tests {
     fn several_things_at_once() {
         let v = parse("open spotify and set a timer for 10 minutes", &now()).unwrap();
         assert_eq!(v, vec![Step::Act(Act::Open("spotify".into())), Step::Act(Act::Timer("/api/timer", "start", 600))]);
+        let v = parse("start a 25 minute timer and take a note that I started", &now()).unwrap();
+        assert_eq!(v, vec![Step::Act(timer("start", 1500).unwrap()), Step::Act(Act::Note("i started".into()))]);
+        let v = parse("how much battery is left and what's the weather and remind me to call mom at 6 pm", &now()).unwrap();
+        assert_eq!(v.len(), 3, "{v:?}");
+        assert_eq!(parse("set a timer for 1 hour and 30 minutes", &now()).unwrap(), vec![Step::Act(timer("start", 5400).unwrap())]);
         let v = parse("volume 30, then open youtube and remind me to stretch at 6 pm", &now()).unwrap();
         assert_eq!(v.len(), 3);
         assert!(matches!(v[2], Step::Cmds(_)));
+    }
+
+    #[test]
+    fn routines_notes_and_answers() {
+        let learn = |n: &str, s: &str| Some(Act::Learn(n.into(), s.into()));
+        assert_eq!(one("When I say work mode, open Spotify and set the volume to 30."), learn("work mode", "open spotify and set the volume to 30"));
+        assert_eq!(one("when I say movie time open netflix, volume 60"), learn("movie time", "open netflix, volume 60"));
+        assert_eq!(one("when I say study time, start a 25 minute timer and take a note that I started"), learn("study time", "start a 25 minute timer and take a note that i started"));
+        assert_eq!(one("when I say lunch, remind me to stretch in 30 minutes"), learn("lunch", "remind me to stretch in 30 minutes"));
+        assert_eq!(one("when I say boom, launch the rocket into the deep blue sky"), learn("boom", ""));
+        assert_eq!(one("what are my routines"), Some(Act::Routines));
+        assert_eq!(one("delete the work mode routine"), Some(Act::Unlearn("work mode".into())));
+        assert_eq!(one("take a note: eggs, milk and bread"), Some(Act::Note("eggs, milk and bread".into())));
+        assert_eq!(one("read my notes"), Some(Act::ReadNotes));
+        assert!(matches!(one("summarize what I copied"), Some(Act::ClipAsk(_))));
+        assert!(reads_private("translate my clipboard to Hindi", &now()));
+        assert_eq!(one("what time is it in New York?"), Some(Act::TimeIn("new york".into())));
+        assert_eq!(parse("what time is it", &now()), None);
+        let calc = |s: &str, want: &str| assert_eq!(one(s), Some(Act::Calc(want.into())), "{s}");
+        calc("convert 10 miles to km", "10 miles is 16.09 kilometres");
+        calc("how many feet are in 2 meters", "2 metres is 6.56 feet");
+        calc("what's 70 kg in pounds", "70 kilograms is 154.32 pounds");
+        calc("what's 100°F in Celsius?", "100 Fahrenheit is 37.78 Celsius");
+        calc("a mile in km", "1 mile is 1.61 kilometres");
+        assert_eq!(one("how much is $100 in rupees"), Some(Act::Money(100.0, "USD", "INR")));
+        assert_eq!(one("50 pounds in rupees"), Some(Act::Money(50.0, "GBP", "INR")));
+        assert!(matches!(one("pick a number between 1 and 10"), Some(Act::Calc(n)) if (1..=10).contains(&n.parse::<u32>().unwrap())));
+        for s in ["I ran 5 miles in the rain", "put it in the bag", "remind me in 20 minutes", "I have to go to work"] {
+            assert!(parse(s, &now()).is_none(), "{s}: {:?}", parse(s, &now()));
+        }
     }
 
     #[test]

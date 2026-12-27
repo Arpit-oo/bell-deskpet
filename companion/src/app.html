@@ -260,6 +260,8 @@ html.native ::-webkit-scrollbar-track{background:#000}
   <div class="card c12" style="margin-bottom:16px"><textarea class="big" id="notein" style="min-height:90px" placeholder="Jot something down... (Ctrl+Enter to save)"></textarea>
     <div class="row" style="margin-top:10px"><button class="pri" onclick="addNote()">Save note</button></div></div>
   <div class="notes" id="notel"></div>
+  <div class="top" style="margin-top:28px"><div><h1 style="font-size:20px">Routines</h1><div class="sub">say "when I say work mode, open VS Code and set the volume to 30", then just "work mode"</div></div></div>
+  <div class="notes" id="routl"></div>
   <div class="top" style="margin-top:28px"><div><h1 style="font-size:20px">What Bell remembers</h1><div class="sub">say "remember that..." &middot; stays on this laptop</div></div></div>
   <div class="notes" id="meml"></div>
 </section>
@@ -574,6 +576,7 @@ async function addNote(){const t=$("#notein").value.trim();if(!t)return;await ap
 $("#notein").addEventListener("keydown",e=>{if(e.key==="Enter"&&(e.ctrlKey||e.metaKey)){e.preventDefault();addNote()}});
 function ago(u){const s=Date.now()/1000-u;return s<60?"just now":s<3600?Math.floor(s/60)+"m ago":s<86400?Math.floor(s/3600)+"h ago":Math.floor(s/86400)+"d ago"}
 function renderNotes(){if(!S||!S.notes)return;const M=[...(S.memories||[])].reverse();
+ const R=S.routines||[];$("#routl").innerHTML=R.length?R.map(x=>`<div class="note"><b>${esc(x.name)}</b><br>${esc(x.steps)}<div class="nm"><span></span><div><span onclick="del('routines',${x.id})">delete</span></div></div></div>`).join(""):'<div class="empty">No routines yet.</div>';
  $("#meml").innerHTML=M.length?M.map(x=>`<div class="note">${esc(x.text)}<div class="nm"><span>${ago(x.at)}</span><div><span onclick="del('memories',${x.id})">forget</span></div></div></div>`).join(""):'<div class="empty">Say "remember that I parked on level 3".</div>';const n=[...S.notes].sort((a,b)=>(b.pinned-a.pinned)||(b.at-a.at));
  $("#notel").innerHTML=n.length?n.map(x=>`<div class="note ${x.pinned?"pin":""}">${esc(x.text)}<div class="nm"><span>${x.pinned?"pinned &middot; ":""}${ago(x.at)}</span><div><span onclick="api('POST','/api/notes/${x.id}/pin')">${x.pinned?"unpin":"pin"}</span><span onclick="api('POST','/api/notes/${x.id}/task')">&rarr; task</span><span onclick="del('notes',${x.id})">&#10005;</span></div></div></div>`).join(""):'<div class="empty">No notes yet.</div>'}
 // ---- voice: mic -> whisper (local) -> Bell -> Piper voice ----
