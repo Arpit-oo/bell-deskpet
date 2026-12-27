@@ -123,10 +123,20 @@ fn norm(t: &str) -> String {
         .join(" ")
 }
 
+/// The words of `cmd` as whisper wrote them: `norm` loses "6:30", "15%", "2.5" and the commas
+/// between two commands. Phrase checks use `cmd`, everything after them uses this.
+fn as_said(raw: &str, cmd: &str) -> String {
+    let w: Vec<&str> = raw.split_whitespace().collect();
+    (0..w.len()).rev().map(|i| w[i..].join(" ")).find(|s| norm(s) == cmd).unwrap_or_else(|| cmd.to_string())
+}
+
 /// "hey bell turn on the timer" -> Some("turn on the timer"); "hey bell" -> Some("").
 fn after_wake(t: &str) -> Option<String> {
     let words: Vec<&str> = t.split_whitespace().collect();
-    let pos = words.iter().take(4).position(|w| matches!(*w, "bell" | "belle" | "bel" | "bells" | "bella"))?;
+    let pos = words.iter().take(4).position(|w| matches!(*w, "bell" | "belle" | "bel" | "bells" | "bella"))
+        // Whisper's other spellings: only right after "hey", or a sentence about Bill would wake it.
+        .or_else(|| (words.len() > 1 && matches!(words[0], "hey" | "hi") && matches!(words[1], "bill" | "bail" | "belt" | "pell" | "bal" | "beau" | "bear" | "del" | "dell")).then_some(1))
+        .or_else(|| (words.first() == Some(&"paypal")).then_some(0))?;
     // Only count it when it's at the start ("bell, ..." / "hey bell ...", not "ring the bell").
     // Whisper writes a fast "hey" as "he", "hay", "hailey", "a"...
     if pos > 0
@@ -367,6 +377,15 @@ pub fn start(shared: SharedRef, tx: Sender<AppEvent>) {
             awaiting = None;
             LISTEN_UNTIL.store(0, Ordering::Relaxed);
             AWAIT_UNTIL.store(0, Ordering::Relaxed);
+            // Only "be quiet for now": no answer, no model.
+            if matches!(cmd.as_str(), "stop" | "stop it" | "never mind" | "nevermind" | "forget it") && !crate::assist::pending() {
+                crate::voice::stop();
+                crate::log(&format!("wake: \"{raw}\" (nothing to do)"));
+                if convo {
+                    converse(true);
+                }
+                continue;
+            }
             if CONVO_END.contains(&cmd.as_str()) && (convo || in_convo) {
                 converse(false);
                 in_convo = false;
@@ -417,7 +436,7 @@ pub fn start(shared: SharedRef, tx: Sender<AppEvent>) {
                 history.clear();
                 last_persona = persona_now;
             }
-            history.push(json!({ "role": "user", "content": cmd }));
+            history.push(json!({ "role": "user", "content": as_said(&raw, &cmd) }));
             match crate::ai::chat(&shared, &tx, &history) {
                 Ok((reply, _)) => {
                     history.push(json!({ "role": "assistant", "content": reply }));
@@ -507,6 +526,41 @@ mod tests {
         assert_eq!(after_wake(&norm("Hey Bell")).as_deref(), Some(""));
         assert_eq!(after_wake(&norm("ring the bell please")), None);
         assert_eq!(after_wake(&norm("the lecture starts now")), None);
+    }
+
+    #[test]
+    fn keeps_what_was_said() {
+        let said = |r: &str| as_said(r, &after_wake(&norm(r)).unwrap());
+        assert_eq!(said("Hey Bell, remind me to stretch at 6:30 p.m."), "remind me to stretch at 6:30 p.m.");
+        assert_eq!(said("Hey, Bell. What's 15% of 2.5?"), "What's 15% of 2.5?");
+        assert_eq!(said("Hey Bell"), "");
+    }
+
+    /// Spoken files through the real recogniser: `BELL_SPEECH=<folder of wavs> cargo test live_speech -- --ignored --nocapture`
+    #[test]
+    #[ignore]
+    fn live_speech() {
+        let dir = std::env::var("BELL_SPEECH").expect("BELL_SPEECH");
+        let mut files: Vec<_> = std::fs::read_dir(dir).unwrap().flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|e| e == "wav")).collect();
+        files.sort();
+        let now = crate::commands::Now { date: "2026-12-27".into(), hour: 13, minute: 0 };
+        for f in files {
+            let t0 = Instant::now();
+            let raw = crate::voice::transcribe(&std::fs::read(&f).unwrap()).unwrap();
+            let ms = t0.elapsed().as_millis();
+            let what = match after_wake(&norm(&raw)) {
+                None => "NOT WOKEN".to_string(),
+                Some(c) => {
+                    let s = as_said(&raw, &c);
+                    match (crate::assist::parse(&s, &now), crate::commands::parse(&s, &now)) {
+                        (Some(a), _) => format!("{a:?}"),
+                        (_, Some(c)) => format!("{c:?}"),
+                        _ => "-> model".into(),
+                    }
+                }
+            };
+            println!("SPOKEN {} [{ms}ms] \"{raw}\" => {what}", f.file_stem().unwrap().to_string_lossy());
+        }
     }
 
     #[test]

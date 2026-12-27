@@ -1,6 +1,6 @@
 ---
 tags: [companion, voice-input]
-updated: 2026-12-26
+updated: 2026-12-27
 ---
 
 # Talking to Bell
@@ -65,6 +65,11 @@ Ctrl+Space is deliberately **not used** (Wispr Flow owns it).
 | remember that I parked on level 3 → where did I park? | kept in `data.json`, answered without the model. Passwords, PINs and card numbers are refused |
 | what do you remember / forget about X / forget everything | "forget everything" asks first |
 
+| switch to chrome / minimize this window / maximize it / put chrome on the left / close this window | windows; "this" = the one you're in |
+| type hello, how are you | types it where your cursor is; never presses Enter |
+| open my downloads folder / find my resume file | opens the folder; shows the newest matching file selected in Explorer, never opens it |
+| wake me at 6 am / set an alarm for 7:15 | a spoken "wake up" reminder |
+| stop / never mind | Bell stops talking, no reply |
 | what's on my screen / explain the error on my screen | a picture of the monitor you're using goes to a vision model on this laptop (needs `ollama pull qwen3.5:2b`) |
 | take a screenshot | PNG in `Pictures\Bell` |
 | what's on my clipboard | reads the copied text aloud (first 300 characters) |

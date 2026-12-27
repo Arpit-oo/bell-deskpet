@@ -29,6 +29,7 @@ mod wake;
 mod web;
 mod appwin;
 mod art;
+mod desk;
 mod device;
 mod face;
 mod hype;

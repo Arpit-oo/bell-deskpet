@@ -1,6 +1,6 @@
 ---
 tags: [decisions]
-updated: 2026-12-26
+updated: 2026-12-27
 ---
 
 # Decision Log
@@ -9,6 +9,8 @@ Back to [[00 Home]] · Newest first. Add a line for every choice someone might l
 
 | Date | Decision | Why |
 |---|---|---|
+| 2026-12-27 | Spoken commands keep whisper's punctuation (`wake::as_said`) | Stripping it turned "6:30 pm" into "6 30 p m" and "15%" into "15" |
+| 2026-12-27 | Speech is checked with generated wavs through the real whisper (`live_speech` test) | Typing tests never showed how whisper writes times, quotes and "Hey Bill" |
 | 2026-12-26 | Screen pictures only go to a local vision model | Screens hold passwords and chats; no cloud, no file |
 | 2026-12-26 | No "Pilot" (AI clicking and typing) | A model small enough for this GPU isn't reliable enough to be trusted with the mouse |
 | 2026-12-26 | Local brain by default, cloud as a switch with the user's own key | Arpit: fully local for now, keep the option |
