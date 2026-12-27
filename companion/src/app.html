@@ -466,7 +466,7 @@ document.querySelectorAll("#facesize button").forEach(b=>b.classList.toggle("on"
 document.querySelectorAll("#persona .pcard").forEach(b=>b.classList.toggle("on",b.dataset.k===P.personality));
 if(document.activeElement!==$("#sname"))$("#sname").value=P.name;if(document.activeElement!==$("#scity"))$("#scity").value=P.city||"";$("#sstart").value=P.day_start;$("#send").value=P.day_end}
 $("#petlink").href="#";$("#petlink").onclick=async e=>{e.preventDefault();try{const j=await (await fetch("/api/pet-url")).json();window.open(j.url+"/","_blank")}catch(_){toast("pet offline")}};
-async function poll(){const q=SEQ;try{const j=await (await fetch("/api/state")).json();if(q===SEQ){S=j;render()}}catch(e){}}poll();setInterval(poll,2000);
+async function poll(){if(document.hidden)return;const q=SEQ;try{const j=await (await fetch("/api/state")).json();if(q===SEQ){S=j;render()}}catch(e){}}poll();setInterval(poll,2000);document.addEventListener("visibilitychange",()=>{if(!document.hidden){poll();aiStatus()}});
 
 // ---- Ask Bell ----
 let CHAT=[];let aiReady=false;
@@ -520,7 +520,7 @@ async function flogExport(f){const j=await (await fetch("/api/focus/export?fmt="
 setInterval(()=>{if($("#p-focus").classList.contains("on"))flogLoad()},10000);
 async function api2(u,b){const r=await fetch(u,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(b||{})});return r.json()}
 function aiFace(t){$("#aiface").classList.toggle("think",t)}
-async function aiStatus(){try{const j=await (await fetch("/api/ai/status")).json();voiceSt(j.voice);aiReady=j.ready;brainUi(j);$("#aistat").textContent=j.cloud?"brain: "+S.prefs.cloud_model+" (cloud)":j.ready?("brain: "+j.model+" (local)"):("brain offline: "+j.why)}catch(e){$("#aistat").textContent="brain offline"}}
+async function aiStatus(){if(document.hidden)return;try{const j=await (await fetch("/api/ai/status")).json();voiceSt(j.voice);aiReady=j.ready;brainUi(j);$("#aistat").textContent=j.cloud?"brain: "+S.prefs.cloud_model+" (cloud)":j.ready?("brain: "+j.model+" (local)"):("brain offline: "+j.why)}catch(e){$("#aistat").textContent="brain offline"}}
 const BRSVC={gemini:["Google Gemini","https://generativelanguage.googleapis.com/v1beta/openai"],claude:["Claude","https://api.anthropic.com/v1"],openai:["OpenAI","https://api.openai.com/v1"],openrouter:["OpenRouter","https://openrouter.ai/api/v1"],custom:["Something else",""]};
 $("#brsvc").innerHTML='<option value="">Pick one</option>'+Object.entries(BRSVC).map(([k,v])=>`<option value="${k}">${v[0]}</option>`).join("");
 function brSvc(k){const u=k&&BRSVC[k][1];if(u)pref({cloud_base:u,cloud_model:""});else $("#brbase").focus()}

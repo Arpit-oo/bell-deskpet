@@ -422,6 +422,7 @@ pub fn start(shared: SharedRef, tx: Sender<AppEvent>) {
             if !ptt && !convo && cmd.split_whitespace().count() < 2 && !matches!(cmd.as_str(), "stop" | "pause" | "play" | "next") && !crate::assist::is_command_word(&cmd) {
                 // Just the wake word: chime and listen for the command.
                 awaiting = Some(Instant::now());
+                crate::brain::warm();
                 AWAIT_UNTIL.store(now_ms() + 8000, Ordering::Relaxed);
                 crate::sound::play(crate::sound::Sound::Blip);
                 pet_anim("curious");
@@ -489,6 +490,7 @@ fn start_hotkey() {
             pet_anim("curious");
             let t0 = Instant::now();
             PTT.store(true, Ordering::Relaxed);
+            crate::brain::warm();
             while GetAsyncKeyState(VK_SPACE as i32) as u16 & 0x8000 != 0 && t0.elapsed() < Duration::from_secs(30) {
                 std::thread::sleep(Duration::from_millis(20));
             }
